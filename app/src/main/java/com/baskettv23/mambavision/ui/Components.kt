@@ -170,6 +170,6 @@ fun Message(title: String, body: String, action: String? = null, onAction: () ->
         Text(title, color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(body, color = C.muted, fontSize = 14.sp)
-        if (action != null) { Spacer(Modifier.height(16.dp)); MambaButton(action, null, true, onAction) }
+        if (action != null) { Spacer(Modifier.height(16.dp)); MambaButton(action, null, true, onClick = onAction) }
     }
 }
