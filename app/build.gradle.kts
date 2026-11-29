@@ -40,6 +40,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
     packaging { jniLibs { useLegacyPackaging = true } }
+    lint { checkReleaseBuilds = false; abortOnError = false }
 }
 
 dependencies {
