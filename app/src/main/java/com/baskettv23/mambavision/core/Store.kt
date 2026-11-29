@@ -142,6 +142,43 @@ object Store {
         saveList()
     }
     fun clearList() { myList.clear(); saveList() }
+
+    // ---------- Pasar todo al TV ----------
+    fun exportAll(): JSONObject = JSONObject()
+        .put("tmdb", tmdbKey).put("srcType", sourceType).put("xtHost", xtHost).put("xtUser", xtUser).put("xtPass", xtPass)
+        .put("m3u", m3uUrl).put("quality", quality).put("accent", accent).put("lang", lang).put("seek", seekSec)
+        .put("autoNext", autoNext).put("torrents", torrents).put("rdKey", rdKey).put("tbKey", tbKey).put("debrid", debrid)
+        .put("addons", JSONArray().also { a -> addons.forEach { a.put(it.toJson()) } })
+        .put("myList", JSONArray().also { a -> myList.forEach { a.put(it.toJson()) } })
+        .put("history", JSONArray().also { a -> history.take(60).forEach { a.put(it.toJson()) } })
+
+    /** Aplica lo que llega del teléfono (solo los campos que vengan con valor). Llamar en el hilo principal. */
+    fun importAll(o: JSONObject): List<String> {
+        val done = mutableListOf<String>()
+        fun str(k: String, set: (String) -> Unit) { o.optString(k).takeIf { o.has(k) && it.isNotBlank() }?.let { set(it.trim()); done += k } }
+        str("tmdb") { tmdbKey = it }; str("srcType") { sourceType = it }; str("xtHost") { xtHost = it }
+        str("xtUser") { xtUser = it }; str("xtPass") { xtPass = it }; str("m3u") { m3uUrl = it }
+        str("quality") { quality = it }; str("lang") { lang = it }; str("rdKey") { rdKey = it }; str("tbKey") { tbKey = it }
+        str("debrid") { debrid = it }
+        if (o.has("accent")) accent = o.optLong("accent", accent)
+        if (o.has("seek")) seekSec = o.optInt("seek", seekSec)
+        if (o.has("autoNext")) autoNext = o.optBoolean("autoNext", autoNext)
+        if (o.has("torrents")) torrents = o.optBoolean("torrents", torrents)
+        o.optJSONArray("addons")?.let { a ->
+            for (i in 0 until a.length()) runCatching { val ad = Addon.from(a.getJSONObject(i)); addons.removeAll { it.url == ad.url }; addons.add(ad) }
+            saveAddons(); done += "addons"
+        }
+        o.optJSONArray("myList")?.let { a ->
+            for (i in 0 until a.length()) runCatching { val m = Media.from(a.getJSONObject(i)); if (!inList(m)) myList.add(m) }
+            saveList(); done += "myList"
+        }
+        o.optJSONArray("history")?.let { a ->
+            for (i in a.length() - 1 downTo 0) runCatching { val e = WatchEntry.from(a.getJSONObject(i)); if (entry(e.key) == null) history.add(e) }
+            history.sortByDescending { it.updated }; saveHistory(); done += "history"
+        }
+        saveSettings()
+        return done
+    }
     private fun saveList() {
         val a = JSONArray(); myList.forEach { a.put(it.toJson()) }
         sp.edit().putString("myList", a.toString()).apply()
@@ -165,7 +202,7 @@ object Store {
     }
 
     fun clearHistory() { history.clear(); saveHistory() }
-    private fun saveHistory() {
+    fun saveHistory() {
         val a = JSONArray(); history.forEach { a.put(it.toJson()) }
         sp.edit().putString("history", a.toString()).apply()
     }

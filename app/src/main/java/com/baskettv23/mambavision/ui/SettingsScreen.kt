@@ -103,6 +103,8 @@ fun SettingsScreen() {
                     else MambaButton("Guardar y verificar", Icons.Filled.Save, primary = true) { saveAndVerify() }
                 }
                 Spacer(Modifier.height(16.dp))
+                LinkPanel()
+                Spacer(Modifier.height(16.dp))
                 Panel("REAL-DEBRID Y TORBOX", Icons.Outlined.Bolt) {
                     Text("Convierten los torrents en enlaces directos: abren rápido y puedes saltar a cualquier parte.", color = C.muted, fontSize = 12.sp)
                     Field("API key de Real-Debrid", Store.rdKey, password = true) { Store.rdKey = it }
