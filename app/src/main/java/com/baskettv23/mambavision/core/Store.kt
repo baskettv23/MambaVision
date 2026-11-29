@@ -21,6 +21,7 @@ data class WatchEntry(
     val episode: Int = 0,
     val epTitle: String = "",
     val url: String,
+    val headers: String = "",
     val position: Long = 0,
     val duration: Long = 0,
     val updated: Long = System.currentTimeMillis(),
@@ -31,12 +32,12 @@ data class WatchEntry(
     val finished get() = duration > 0 && position >= duration * 0.93
 
     fun toJson() = JSONObject().put("m", media.toJson()).put("s", season).put("e", episode).put("t", epTitle)
-        .put("u", url).put("p", position).put("d", duration).put("ts", updated)
+        .put("u", url).put("h", headers).put("p", position).put("d", duration).put("ts", updated)
 
     companion object {
         fun from(o: JSONObject) = WatchEntry(
             Media.from(o.getJSONObject("m")), o.optInt("s"), o.optInt("e"), o.optString("t"),
-            o.optString("u"), o.optLong("p"), o.optLong("d"), o.optLong("ts"),
+            o.optString("u"), o.optString("h"), o.optLong("p"), o.optLong("d"), o.optLong("ts"),
         )
     }
 }
@@ -102,6 +103,10 @@ object Store {
     fun addAddon(a: Addon) {
         addons.removeAll { it.url == a.url }
         addons.add(a); saveAddons()
+    }
+    fun replaceAddon(a: Addon) {
+        val i = addons.indexOfFirst { it.url == a.url }
+        if (i >= 0 && addons[i] != a) { addons[i] = a; saveAddons() }
     }
     fun removeAddon(a: Addon) { addons.removeAll { it.url == a.url }; saveAddons() }
     fun moveAddon(a: Addon, up: Boolean) {

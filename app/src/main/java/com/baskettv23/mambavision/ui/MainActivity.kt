@@ -71,6 +71,7 @@ fun Root(onExit: () -> Unit) {
     }
 
     var menuOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { com.baskettv23.mambavision.data.Addons.refreshAll() } }
     Box(Modifier.fillMaxSize().background(C.bg)) {
         val detail = stack.lastOrNull()
         if (detail != null) {

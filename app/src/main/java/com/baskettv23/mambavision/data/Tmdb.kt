@@ -154,6 +154,8 @@ object Tmdb {
         return Details(media, genres, runtime, d.optString("tagline"), cast, trailer, seasons, cert, imdb)
     }
 
+    suspend fun byId(id: Int, type: String): Media? = runCatching { parse(get("/$type/$id"), type) }.getOrNull()
+
     suspend fun imdbId(m: Media): String? = runCatching {
         get("/${m.type}/${m.id}/external_ids").optString("imdb_id").takeIf { it.startsWith("tt") }
     }.getOrNull()

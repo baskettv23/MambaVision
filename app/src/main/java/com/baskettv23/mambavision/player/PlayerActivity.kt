@@ -54,7 +54,13 @@ class PlayerActivity : ComponentActivity() {
         }
         setContentView(view)
 
-        val http = DefaultHttpDataSource.Factory().setUserAgent(Http.UA).setAllowCrossProtocolRedirects(true)
+        val headers = runCatching {
+            val o = org.json.JSONObject(intent.getStringExtra("headers") ?: "")
+            o.keys().asSequence().associateWith { o.optString(it) }
+        }.getOrDefault(emptyMap())
+        val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: Http.UA
+        val http = DefaultHttpDataSource.Factory().setUserAgent(ua).setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) })
             .setConnectTimeoutMs(20000).setReadTimeoutMs(30000)
         val p = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))
             .setSeekBackIncrementMs(Store.seekSec * 1000L).setSeekForwardIncrementMs(Store.seekSec * 1000L).build()

@@ -37,13 +37,13 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
     private var override: WatchEntry? = null
 
     fun playMovie(m: Media) = find(WatchEntry(m, url = "")) {
-        collect({ Source.findMovie(m) }) { Tmdb.imdbId(m)?.let { Addons.streams("movie", it) } ?: emptyList() }
+        collect({ Source.findMovie(m) }) { Addons.streams(m, Tmdb.imdbId(m)) }
     }
 
     fun playEpisode(show: Media, season: Int, ep: Int, title: String) =
         find(WatchEntry(show, season, ep, title, url = "")) {
             collect({ Source.findEpisode(show, season, ep) }) {
-                Tmdb.imdbId(show)?.let { Addons.streams("series", "$it:$season:$ep") } ?: emptyList()
+                Addons.streams(show, Tmdb.imdbId(show), season, ep)
             }
         }
 
@@ -63,11 +63,11 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
         val show = e.media
         find(WatchEntry(show, e.season, e.episode + 1, "", url = "")) {
             val same = collect({ Source.findEpisode(show, e.season, e.episode + 1) }) {
-                Tmdb.imdbId(show)?.let { Addons.streams("series", "$it:${e.season}:${e.episode + 1}") } ?: emptyList()
+                Addons.streams(show, Tmdb.imdbId(show), e.season, e.episode + 1)
             }
             if (same.isNotEmpty()) same else {
                 val next = collect({ Source.findEpisode(show, e.season + 1, 1) }) {
-                    Tmdb.imdbId(show)?.let { Addons.streams("series", "$it:${e.season + 1}:1") } ?: emptyList()
+                    Addons.streams(show, Tmdb.imdbId(show), e.season + 1, 1)
                 }
                 if (next.isNotEmpty()) override = WatchEntry(show, e.season + 1, 1, "", url = "")
                 next
@@ -97,7 +97,7 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
         choices = emptyList()
         val t = template ?: return
         val old = Store.entry(t.key)
-        start(t.copy(url = p.url, position = if (old?.finished == false) old.position else 0, duration = old?.duration ?: 0))
+        start(t.copy(url = p.url, headers = p.headers, position = if (old?.finished == false) old.position else 0, duration = old?.duration ?: 0))
     }
 
     private fun start(e: WatchEntry) {
@@ -105,7 +105,7 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
         Store.upsert(entry.copy(updated = System.currentTimeMillis()))
         val name = if (entry.media.isMovie) entry.media.title else "${entry.media.title} · ${entry.label} ${entry.epTitle}"
         ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
-            .putExtra("url", entry.url).putExtra("title", name).putExtra("key", entry.key)
+            .putExtra("url", entry.url).putExtra("headers", entry.headers).putExtra("title", name).putExtra("key", entry.key)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -143,7 +143,12 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
         notFound?.let { m ->
             AlertDialog(onDismissRequest = { notFound = null }, containerColor = C.surface,
                 title = { Text("No está en tu fuente", color = C.text) },
-                text = { Text("No encontré \"${m.title}\" en tu fuente ni en tus add-ons. Puedes ver el tráiler mientras tanto.", color = C.muted) },
+                text = {
+                    val t = Addons.lastTorrents
+                    Text("No encontré \"${m.title}\" en tu fuente ni en tus add-ons." +
+                        (if (t > 0) " Tus add-ons dieron $t enlace(s) de torrent, que este reproductor no abre; usa un add-on que dé enlaces directos (http)." else "") +
+                        " Puedes ver el tráiler mientras tanto.", color = C.muted)
+                },
                 confirmButton = { TextButton({ notFound = null; trailer(m) }) { Text("Ver tráiler", color = C.gold) } },
                 dismissButton = { TextButton({ notFound = null }) { Text("Cerrar", color = C.muted) } })
         }

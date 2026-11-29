@@ -56,12 +56,11 @@ fun AddonsScreen(open: (Media) -> Unit) {
 
     fun openItem(item: AddonItem) {
         if (Store.tmdbKey.isBlank()) { Toast.makeText(ctx, "Pega tu API key de TMDB en Perfil", Toast.LENGTH_SHORT).show(); return }
-        if (!item.id.startsWith("tt")) { Toast.makeText(ctx, "Este título no trae id de IMDb", Toast.LENGTH_SHORT).show(); return }
         opening = true
         scope.launch {
-            val m = runCatching { Tmdb.findImdb(item.id.substringBefore(':'), item.type) }.getOrNull()
+            val m = runCatching { Addons.resolve(item) }.getOrNull()
             opening = false
-            if (m != null) open(m) else Toast.makeText(ctx, "No encontré \"${item.name}\" en TMDB", Toast.LENGTH_SHORT).show()
+            if (m != null) open(m) else Toast.makeText(ctx, "No encontré la ficha de \"${item.name}\"", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -99,6 +98,7 @@ fun AddonsScreen(open: (Media) -> Unit) {
                     Text(a.name, color = C.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     val caps = listOfNotNull(
                         if (a.catalogs.isNotEmpty()) "${a.catalogs.size} catálogo${if (a.catalogs.size > 1) "s" else ""}" else null,
+                        if (a.searchCatalogs.isNotEmpty()) "búsqueda" else null,
                         if (a.hasStreams) "enlaces para Ver ahora" else null,
                     ).ifEmpty { listOf("solo información") }
                     Text(caps.joinToString(" · "), color = C.gold, fontSize = 12.sp)

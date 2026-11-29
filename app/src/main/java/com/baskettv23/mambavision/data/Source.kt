@@ -10,7 +10,7 @@ import java.net.URLEncoder
 import java.text.Normalizer
 
 /** Un enlace reproducible encontrado en tu fuente. */
-data class Playable(val name: String, val url: String)
+data class Playable(val name: String, val url: String, val headers: String = "")
 
 /**
  * Busca la película o el episodio en la fuente del usuario:
