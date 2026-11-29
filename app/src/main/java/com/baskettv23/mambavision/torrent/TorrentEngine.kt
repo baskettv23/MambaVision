@@ -122,21 +122,22 @@ object TorrentEngine {
         val hash = Regex("btih:([0-9a-fA-F]{40})").find(clean)?.groupValues?.get(1)
             ?: throw IllegalStateException("Enlace magnet no válido")
         s.download(clean, base, TorrentFlags.SEQUENTIAL_DOWNLOAD)
-        var th: TorrentHandle? = null
+        var found: TorrentHandle? = null
         var ti: TorrentInfo? = null
         val tm = System.currentTimeMillis()
         while (ti == null) {
             kotlin.coroutines.coroutineContext.ensureActive()
             if (token != tok) return
-            if (th == null || !th.isValid) th = s.find(Sha1Hash.parseHex(hash.lowercase()))
-            ti = runCatching { th?.torrentFile() }.getOrNull()
+            val cur = found
+            if (cur == null || !cur.isValid) found = s.find(Sha1Hash.parseHex(hash.lowercase()))
+            ti = runCatching { found?.torrentFile() }.getOrNull()
             if (ti != null) break
-            val peers = runCatching { th?.status()?.numPeers() ?: 0 }.getOrDefault(0)
+            val peers = runCatching { found?.status()?.numPeers() ?: 0 }.getOrDefault(0)
             message = "Buscando peers… ($peers conectados · DHT ${runCatching { s.dhtNodes() }.getOrDefault(0)})"
             if (System.currentTimeMillis() - tm > 120_000) throw IllegalStateException("No se pudo conectar al torrent (sin peers). Prueba otra versión con más seeds.")
             delay(700)
         }
-        val torrent = th!!
+        val torrent = found!!
         handle = torrent
         val tinfo = ti!!
         val fs = tinfo.files()
