@@ -22,7 +22,14 @@ object Crash {
             val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
             am.getHistoricalProcessExitReasons(ctx.packageName, 0, 10)
                 .firstOrNull { it.processName.endsWith(":torrent") && System.currentTimeMillis() - it.timestamp < 10 * 60_000 }
-                ?.let { "Motivo: ${it.reason} ${it.description ?: ""} (señal ${it.status})" }
+                ?.let {
+                    val why = when (it.reason) {
+                        2 -> "Android lo terminó (señal ${it.status})"; 3 -> "Poca memoria"; 4 -> "Error de Java"
+                        5 -> "Fallo nativo (señal ${it.status})"; 6 -> "No respondía (ANR)"; 10 -> "Cerrado por el usuario"
+                        13 -> "Cerrado por el sistema"; else -> "código ${it.reason}"
+                    }
+                    "Motivo: $why ${it.description ?: ""}"
+                }
         }.getOrNull()
     }
 

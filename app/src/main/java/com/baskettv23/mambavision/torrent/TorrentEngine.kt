@@ -108,6 +108,8 @@ object TorrentEngine {
         }
     }
 
+    val idle get() = state == "idle"
+
     fun stop(tok: Long) { if (tok == token || tok == 0L) { stopInternal(); state = "idle"; message = "" } }
 
     private fun stopInternal() {
