@@ -46,6 +46,7 @@ data class Details(
     val trailerKey: String?,
     val seasons: List<Season>,
     val certification: String,
+    val imdbId: String? = null,
 )
 
 object Tmdb {
@@ -117,7 +118,7 @@ object Tmdb {
     suspend fun similar(m: Media): List<Media> = list("/${m.type}/${m.id}/recommendations", m.type)
 
     suspend fun details(m: Media): Details {
-        val append = if (m.isMovie) "credits,videos,release_dates" else "credits,videos,content_ratings"
+        val append = if (m.isMovie) "credits,videos,release_dates,external_ids" else "credits,videos,content_ratings,external_ids"
         val d = get("/${m.type}/${m.id}", "append_to_response=$append&include_video_language=es,en")
         val media = parse(d, m.type) ?: m
         val genres = d.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).optString("name") } } ?: emptyList()
@@ -149,7 +150,24 @@ object Tmdb {
                 (0 until r.length()).map { r.getJSONObject(it) }.first { it.optString("iso_3166_1") == "US" }.optString("rating")
             }
         }.getOrDefault("")
-        return Details(media, genres, runtime, d.optString("tagline"), cast, trailer, seasons, cert)
+        val imdb = d.optJSONObject("external_ids")?.optString("imdb_id")?.takeIf { it.startsWith("tt") }
+        return Details(media, genres, runtime, d.optString("tagline"), cast, trailer, seasons, cert, imdb)
+    }
+
+    suspend fun imdbId(m: Media): String? = runCatching {
+        get("/${m.type}/${m.id}/external_ids").optString("imdb_id").takeIf { it.startsWith("tt") }
+    }.getOrNull()
+
+    /** Convierte un id IMDb (de un add-on) a la ficha de TMDB. */
+    suspend fun findImdb(imdb: String, type: String): Media? {
+        val o = get("/find/$imdb", "external_source=imdb_id")
+        val order = if (type == "series") listOf("tv_results" to "tv", "movie_results" to "movie")
+                    else listOf("movie_results" to "movie", "tv_results" to "tv")
+        for ((k, t) in order) {
+            val arr = o.optJSONArray(k)
+            if (arr != null && arr.length() > 0) return parse(arr.getJSONObject(0), t)
+        }
+        return null
     }
 
     suspend fun season(tvId: Int, n: Int): List<Episode> {

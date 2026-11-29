@@ -16,12 +16,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baskettv23.mambavision.core.Store
 import com.baskettv23.mambavision.core.WatchEntry
+import com.baskettv23.mambavision.data.Addons
 import com.baskettv23.mambavision.data.Media
 import com.baskettv23.mambavision.data.Playable
 import com.baskettv23.mambavision.data.Source
 import com.baskettv23.mambavision.data.Tmdb
 import com.baskettv23.mambavision.player.PlayerActivity
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** Busca en tu fuente y abre el reproductor. */
@@ -32,15 +35,28 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
     var noSource by mutableStateOf(false)
     private var template: WatchEntry? = null
 
-    fun playMovie(m: Media) = find(WatchEntry(m, url = "")) { Source.findMovie(m) }
+    fun playMovie(m: Media) = find(WatchEntry(m, url = "")) {
+        collect({ Source.findMovie(m) }) { Tmdb.imdbId(m)?.let { Addons.streams("movie", it) } ?: emptyList() }
+    }
 
     fun playEpisode(show: Media, season: Int, ep: Int, title: String) =
-        find(WatchEntry(show, season, ep, title, url = "")) { Source.findEpisode(show, season, ep) }
+        find(WatchEntry(show, season, ep, title, url = "")) {
+            collect({ Source.findEpisode(show, season, ep) }) {
+                Tmdb.imdbId(show)?.let { Addons.streams("series", "$it:$season:$ep") } ?: emptyList()
+            }
+        }
+
+    /** Primero tu Xtream/M3U, después los add-ons .json. */
+    private suspend fun collect(source: suspend () -> List<Playable>, addons: suspend () -> List<Playable>): List<Playable> = coroutineScope {
+        val a = async { if (Store.hasSource) runCatching { source() }.getOrDefault(emptyList()) else emptyList() }
+        val b = async { if (Store.hasStreamAddons) runCatching { addons() }.getOrDefault(emptyList()) else emptyList() }
+        (a.await() + b.await()).distinctBy { it.url }
+    }
 
     fun resume(e: WatchEntry) = start(e)
 
     private fun find(t: WatchEntry, search: suspend () -> List<Playable>) {
-        if (!Store.hasSource) { noSource = true; return }
+        if (!Store.hasSource && !Store.hasStreamAddons) { noSource = true; return }
         busy = if (t.media.isMovie) "Buscando ${t.media.title}…" else "Buscando ${t.media.title} ${t.label}…"
         scope.launch {
             val r = runCatching { search() }
@@ -107,14 +123,14 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
         notFound?.let { m ->
             AlertDialog(onDismissRequest = { notFound = null }, containerColor = C.surface,
                 title = { Text("No está en tu fuente", color = C.text) },
-                text = { Text("No encontré \"${m.title}\" en tu ${if (Store.sourceType == "m3u") "lista M3U" else "cuenta Xtream"}. Puedes ver el tráiler mientras tanto.", color = C.muted) },
+                text = { Text("No encontré \"${m.title}\" en tu fuente ni en tus add-ons. Puedes ver el tráiler mientras tanto.", color = C.muted) },
                 confirmButton = { TextButton({ notFound = null; trailer(m) }) { Text("Ver tráiler", color = C.gold) } },
                 dismissButton = { TextButton({ notFound = null }) { Text("Cerrar", color = C.muted) } })
         }
         if (noSource) {
             AlertDialog(onDismissRequest = { noSource = false }, containerColor = C.surface,
                 title = { Text("Conecta tu fuente", color = C.text) },
-                text = { Text("Para ver películas y series, añade tu cuenta Xtream o tu lista M3U en Perfil.", color = C.muted) },
+                text = { Text("Para ver películas y series, añade tu cuenta Xtream o lista M3U en Perfil, o un add-on .json en la pestaña Add-ons.", color = C.muted) },
                 confirmButton = { TextButton({ noSource = false; goProfile() }) { Text("Ir a Perfil", color = C.gold) } },
                 dismissButton = { TextButton({ noSource = false }) { Text("Luego", color = C.muted) } })
         }

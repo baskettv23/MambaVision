@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.baskettv23.mambavision.data.Addon
 import com.baskettv23.mambavision.data.Media
 import org.json.JSONArray
 import org.json.JSONObject
@@ -54,6 +55,7 @@ object Store {
 
     val myList = mutableStateListOf<Media>()
     val history = mutableStateListOf<WatchEntry>()
+    val addons = mutableStateListOf<Addon>()
 
     val qualities = listOf("Auto", "4K", "1080p", "720p")
 
@@ -75,13 +77,34 @@ object Store {
             val a = JSONArray(sp.getString("history", "[]"))
             for (i in 0 until a.length()) history += WatchEntry.from(a.getJSONObject(i))
         }
+        runCatching {
+            val a = JSONArray(sp.getString("addons", "[]"))
+            for (i in 0 until a.length()) addons += Addon.from(a.getJSONObject(i))
+        }
         val raw = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "mamba"
         val h = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
             .joinToString("") { "%02X".format(it) }
         deviceId = "MBV-${h.substring(0, 4)}-${h.substring(4, 8)}"
     }
 
+    /** Xtream o M3U configurado. */
     val hasSource get() = if (sourceType == "m3u") m3uUrl.isNotBlank() else xtHost.isNotBlank() && xtUser.isNotBlank()
+    val hasStreamAddons get() = addons.any { it.hasStreams }
+
+    fun addAddon(a: Addon) {
+        addons.removeAll { it.url == a.url }
+        addons.add(a); saveAddons()
+    }
+    fun removeAddon(a: Addon) { addons.removeAll { it.url == a.url }; saveAddons() }
+    fun moveAddon(a: Addon, up: Boolean) {
+        val i = addons.indexOfFirst { it.url == a.url }; val j = if (up) i - 1 else i + 1
+        if (i < 0 || j !in addons.indices) return
+        val t = addons[i]; addons[i] = addons[j]; addons[j] = t; saveAddons()
+    }
+    private fun saveAddons() {
+        val a = JSONArray(); addons.forEach { a.put(it.toJson()) }
+        sp.edit().putString("addons", a.toString()).apply()
+    }
 
     fun saveSettings() {
         sp.edit().putString("tmdb", tmdbKey.trim()).putString("srcType", sourceType)

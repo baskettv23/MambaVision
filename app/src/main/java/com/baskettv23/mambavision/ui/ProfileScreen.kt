@@ -108,6 +108,7 @@ fun ProfileScreen() {
             checking = false
             status = when {
                 !tmdbOk -> false to "Falta la API key de TMDB o no es válida"
+                src == null && Store.hasStreamAddons -> true to "Cuenta Activa · ${Store.addons.count { it.hasStreams }} add-on(s) con enlaces"
                 src == null -> true to "Catálogo activo · Sin fuente de video"
                 src.isFailure -> false to "Fuente: ${src.exceptionOrNull()?.message ?: "error"}"
                 else -> true to "Cuenta Activa · ${src.getOrNull()}"

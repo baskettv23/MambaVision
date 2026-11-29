@@ -38,6 +38,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Movies("Películas", Icons.Outlined.Movie),
     Series("Series", Icons.Outlined.Tv),
     Search("Buscar", Icons.Outlined.Search),
+    Addons("Add-ons", Icons.Outlined.Extension),
     Profile("", Icons.Outlined.Person),
 }
 
@@ -72,6 +73,7 @@ fun Root(onExit: () -> Unit) {
                 Tab.Movies -> BrowseScreen("movie", open)
                 Tab.Series -> BrowseScreen("tv", open)
                 Tab.Search -> SearchScreen(open)
+                Tab.Addons -> AddonsScreen(open)
                 Tab.Profile -> ProfileScreen()
             }
             TopBar(tab, { tab = it }, onExit)
@@ -102,7 +104,7 @@ fun TopBar(tab: Tab, onTab: (Tab) -> Unit, onExit: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Logo()
-        Spacer(Modifier.width(20.dp))
+        Spacer(Modifier.width(14.dp))
         Row(
             Modifier.clip(RoundedCornerShape(28.dp)).background(Color(0xB3111723)).border(1.dp, C.line, RoundedCornerShape(28.dp)).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -112,7 +114,7 @@ fun TopBar(tab: Tab, onTab: (Tab) -> Unit, onExit: () -> Unit) {
                 Row(
                     Modifier.then(if (sel) Modifier.background(Color(0xFF2A3244), RoundedCornerShape(24.dp)).border(1.dp, Color(0xFF3B465E), RoundedCornerShape(24.dp)) else Modifier)
                         .focusClick(RoundedCornerShape(24.dp)) { onTab(t) }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(t.icon, t.label, tint = if (sel) C.text else C.muted, modifier = Modifier.size(20.dp))

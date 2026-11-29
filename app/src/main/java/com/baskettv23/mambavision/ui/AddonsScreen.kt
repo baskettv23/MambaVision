@@ -1,0 +1,150 @@
+package com.baskettv23.mambavision.ui
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.baskettv23.mambavision.core.Store
+import com.baskettv23.mambavision.data.Addon
+import com.baskettv23.mambavision.data.AddonCatalog
+import com.baskettv23.mambavision.data.AddonItem
+import com.baskettv23.mambavision.data.Addons
+import com.baskettv23.mambavision.data.Media
+import com.baskettv23.mambavision.data.Tmdb
+import kotlinx.coroutines.launch
+
+@Composable
+fun AddonsScreen(open: (Media) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var url by rememberSaveable { mutableStateOf("") }
+    var adding by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var remove by remember { mutableStateOf<Addon?>(null) }
+    var opening by remember { mutableStateOf(false) }
+
+    fun add() {
+        if (url.isBlank()) return
+        adding = true; error = null
+        scope.launch {
+            runCatching { Addons.install(url) }
+                .onSuccess { url = ""; Toast.makeText(ctx, "Add-on \"${it.name}\" añadido", Toast.LENGTH_SHORT).show() }
+                .onFailure { error = "No se pudo añadir: ${it.message}" }
+            adding = false
+        }
+    }
+
+    fun openItem(item: AddonItem) {
+        if (Store.tmdbKey.isBlank()) { Toast.makeText(ctx, "Pega tu API key de TMDB en Perfil", Toast.LENGTH_SHORT).show(); return }
+        if (!item.id.startsWith("tt")) { Toast.makeText(ctx, "Este título no trae id de IMDb", Toast.LENGTH_SHORT).show(); return }
+        opening = true
+        scope.launch {
+            val m = runCatching { Tmdb.findImdb(item.id.substringBefore(':'), item.type) }.getOrNull()
+            opening = false
+            if (m != null) open(m) else Toast.makeText(ctx, "No encontré \"${item.name}\" en TMDB", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 80.dp, bottom = 40.dp)) {
+        item {
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                Text("Add-ons", color = C.text, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                Text("Pega la dirección de un add-on (termina en .json, por ejemplo …/manifest.json). Sus catálogos salen aquí y sus enlaces se usan en Ver ahora.",
+                    color = C.muted, fontSize = 13.sp, lineHeight = 18.sp)
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(url, { url = it; error = null }, singleLine = true, modifier = Modifier.weight(1f),
+                        placeholder = { Text("https://…/manifest.json") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.gold, unfocusedBorderColor = C.line, cursorColor = C.gold))
+                    Spacer(Modifier.width(12.dp))
+                    if (adding) CircularProgressIndicator(color = C.gold, modifier = Modifier.size(32.dp))
+                    else MambaButton("Añadir", Icons.Filled.Add, primary = true) { add() }
+                }
+                error?.let { Text(it, color = C.red, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+            }
+        }
+
+        if (Store.addons.isEmpty()) item { Message("Sin add-ons todavía", "Cuando añadas uno, aparece aquí con sus catálogos.") }
+
+        items(Store.addons.toList(), key = { "a" + it.url }) { a ->
+            Row(Modifier.padding(horizontal = 24.dp, vertical = 6.dp).fillMaxWidth().background(C.surface, RoundedCornerShape(16.dp))
+                .border(1.dp, C.line, RoundedCornerShape(16.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(C.card), contentAlignment = Alignment.Center) {
+                    if (a.logo != null) AsyncImage(a.logo, a.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
+                    else Icon(Icons.Outlined.Extension, null, tint = C.gold)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(a.name, color = C.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    val caps = listOfNotNull(
+                        if (a.catalogs.isNotEmpty()) "${a.catalogs.size} catálogo${if (a.catalogs.size > 1) "s" else ""}" else null,
+                        if (a.hasStreams) "enlaces para Ver ahora" else null,
+                    ).ifEmpty { listOf("solo información") }
+                    Text(caps.joinToString(" · "), color = C.gold, fontSize = 12.sp)
+                    if (a.description.isNotBlank()) Text(a.description, color = C.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(a.url, color = C.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton({ Store.moveAddon(a, true) }) { Icon(Icons.Outlined.KeyboardArrowUp, "Subir", tint = C.muted) }
+                IconButton({ Store.moveAddon(a, false) }) { Icon(Icons.Outlined.KeyboardArrowDown, "Bajar", tint = C.muted) }
+                IconButton({ remove = a }) { Icon(Icons.Outlined.Delete, "Quitar", tint = C.red) }
+            }
+        }
+
+        Store.addons.toList().forEach { a ->
+            a.catalogs.forEach { c -> item(key = "c${a.url}${c.type}${c.id}") { CatalogRow(a, c, ::openItem) } }
+        }
+    }
+
+    if (opening) AlertDialog(onDismissRequest = {}, confirmButton = {}, containerColor = C.surface,
+        text = { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = C.gold, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(14.dp)); Text("Abriendo…", color = C.muted) } })
+
+    remove?.let { a ->
+        AlertDialog(onDismissRequest = { remove = null }, containerColor = C.surface,
+            title = { Text("Quitar add-on", color = C.text) }, text = { Text("¿Quitar \"${a.name}\"?", color = C.muted) },
+            confirmButton = { TextButton({ Store.removeAddon(a); remove = null }) { Text("Quitar", color = C.red) } },
+            dismissButton = { TextButton({ remove = null }) { Text("Cancelar", color = C.muted) } })
+    }
+}
+
+@Composable
+private fun CatalogRow(a: Addon, c: AddonCatalog, onOpen: (AddonItem) -> Unit) {
+    var items by remember { mutableStateOf<List<AddonItem>?>(null) }
+    LaunchedEffect(a.url, c.id, c.type) { items = runCatching { Addons.catalog(a, c).distinctBy { it.id + it.type } }.getOrDefault(emptyList()) }
+    val list = items
+    if (list != null && list.isEmpty()) return
+    SectionTitle("${c.name} · ${if (c.type == "series") "Series" else "Películas"} — ${a.name}")
+    if (list == null) { Loading(); return }
+    LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(list, key = { it.id + it.type }) { it2 ->
+            Column(Modifier.width(118.dp)) {
+                Box(Modifier.width(118.dp).aspectRatio(2f / 3f).focusClick { onOpen(it2) }.background(C.card)) {
+                    AsyncImage(it2.poster, it2.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    if (it2.poster == null) Text(it2.name, color = C.muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).padding(8.dp))
+                }
+                Text(it2.name, color = C.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+                if (it2.year.isNotBlank()) Text(it2.year, color = C.muted, fontSize = 11.sp)
+            }
+        }
+    }
+}
