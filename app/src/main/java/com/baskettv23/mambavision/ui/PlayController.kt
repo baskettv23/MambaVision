@@ -22,6 +22,7 @@ import com.baskettv23.mambavision.data.Playable
 import com.baskettv23.mambavision.data.Source
 import com.baskettv23.mambavision.data.Tmdb
 import com.baskettv23.mambavision.player.PlayerActivity
+import com.baskettv23.mambavision.torrent.TorrentEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -30,6 +31,7 @@ import kotlinx.coroutines.launch
 /** Busca en tu fuente y abre el reproductor. */
 class PlayController(private val ctx: Context, private val scope: CoroutineScope, private val goProfile: () -> Unit) {
     var busy by mutableStateOf<String?>(null)
+    private var torrentJob: kotlinx.coroutines.Job? = null
     var choices by mutableStateOf<List<Playable>>(emptyList())
     var notFound by mutableStateOf<Media?>(null)
     var noSource by mutableStateOf(false)
@@ -104,9 +106,30 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
         val entry = if (e.finished) e.copy(position = 0) else e
         Store.upsert(entry.copy(updated = System.currentTimeMillis()))
         val name = if (entry.media.isMovie) entry.media.title else "${entry.media.title} · ${entry.label} ${entry.epTitle}"
+        if (entry.url.startsWith("magnet:")) {
+            busy = "Conectando al torrent…"
+            torrentJob = scope.launch {
+                runCatching { TorrentEngine.prepare(ctx, entry.url) { s -> busy = s } }
+                    .onSuccess { local -> busy = null; launchPlayer(local, "", name, entry.key, true) }
+                    .onFailure {
+                        busy = null
+                        if (it !is kotlinx.coroutines.CancellationException) Toast.makeText(ctx, it.message ?: "Error con el torrent", Toast.LENGTH_LONG).show()
+                        TorrentEngine.stop()
+                    }
+            }
+        } else launchPlayer(entry.url, entry.headers, name, entry.key, false)
+    }
+
+    private fun launchPlayer(url: String, headers: String, name: String, key: String, torrent: Boolean) {
         ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
-            .putExtra("url", entry.url).putExtra("headers", entry.headers).putExtra("title", name).putExtra("key", entry.key)
+            .putExtra("url", url).putExtra("headers", headers).putExtra("title", name).putExtra("key", key)
+            .putExtra("torrent", torrent)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun cancelTorrent() {
+        torrentJob?.cancel(); torrentJob = null; busy = null
+        Thread { TorrentEngine.stop() }.start()
     }
 
     fun trailer(m: Media) {
@@ -122,7 +145,8 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
     @Composable
     fun Dialogs() {
         busy?.let {
-            AlertDialog(onDismissRequest = {}, confirmButton = {}, containerColor = C.surface,
+            AlertDialog(onDismissRequest = {}, containerColor = C.surface,
+                confirmButton = { if (torrentJob?.isActive == true) TextButton({ cancelTorrent() }) { Text("Cancelar", color = C.gold) } },
                 title = { Text("Un momento", color = C.text) },
                 text = { Row { CircularProgressIndicator(color = C.gold, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(14.dp)); Text(it, color = C.muted) } })
         }
@@ -146,7 +170,7 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
                 text = {
                     val t = Addons.lastTorrents
                     Text("No encontré \"${m.title}\" en tu fuente ni en tus add-ons." +
-                        (if (t > 0) " Tus add-ons dieron $t enlace(s) de torrent, que este reproductor no abre; usa un add-on que dé enlaces directos (http)." else "") +
+                        (if (t > 0 && !Store.torrents) " Tus add-ons dieron $t torrent(s); activa \"Reproducir torrents\" en Ajustes." else "") +
                         " Puedes ver el tráiler mientras tanto.", color = C.muted)
                 },
                 confirmButton = { TextButton({ notFound = null; trailer(m) }) { Text("Ver tráiler", color = C.gold) } },

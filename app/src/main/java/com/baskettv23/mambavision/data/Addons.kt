@@ -2,6 +2,7 @@ package com.baskettv23.mambavision.data
 
 import com.baskettv23.mambavision.core.Http
 import com.baskettv23.mambavision.core.Store
+import com.baskettv23.mambavision.torrent.TorrentEngine
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -163,7 +164,8 @@ object Addons {
         }
         val res = jobs.map { (a, id) -> async { withTimeoutOrNull(25_000) { runCatching { fetchStreams(a, stype, id) }.getOrNull() } ?: StreamResult(emptyList(), 0) } }.awaitAll()
         lastTorrents = res.sumOf { it.torrents }
-        res.flatMap { it.playable }
+        // primero enlaces directos, luego torrents
+        res.flatMap { it.playable }.sortedBy { it.url.startsWith("magnet:") }
     }
 
     /** Para add-ons con ids propios: busca el id del episodio en su "meta". */
@@ -180,10 +182,17 @@ object Addons {
         val r = Http.obj("${a.base}/stream/$type/$enc.json").optJSONArray("streams") ?: return StreamResult(emptyList(), 0)
         var torrents = 0
         val list = (0 until r.length()).mapNotNull { r.optJSONObject(it) }.mapNotNull { o ->
-            val url = o.optString("url").takeIf { it.startsWith("http") }
-            if (url == null) { if (o.has("infoHash")) torrents++; return@mapNotNull null }
             val label = listOf(o.optString("name"), o.optString("title", o.optString("description")))
                 .filter { it.isNotBlank() }.joinToString(" · ").replace('\n', ' ')
+            val url = o.optString("url").takeIf { it.startsWith("http") }
+            if (url == null) {
+                val hash = o.optString("infoHash").takeIf { it.length >= 32 } ?: return@mapNotNull null
+                torrents++
+                if (!Store.torrents) return@mapNotNull null
+                val sources = o.optJSONArray("sources")?.let { s -> (0 until s.length()).map { s.optString(it) } } ?: emptyList()
+                val idx = if (o.has("fileIdx") && !o.isNull("fileIdx")) o.optInt("fileIdx") else null
+                return@mapNotNull Playable("🧲 ${a.name}: ${label.ifBlank { "Torrent" }}", TorrentEngine.magnet(hash, label, sources, idx))
+            }
             val headers = o.optJSONObject("behaviorHints")?.optJSONObject("proxyHeaders")?.optJSONObject("request")
             Playable("${a.name}: ${label.ifBlank { "Enlace" }}", url, headers?.toString() ?: "")
         }

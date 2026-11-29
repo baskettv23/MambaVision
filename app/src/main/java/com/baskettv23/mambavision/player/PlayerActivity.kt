@@ -28,6 +28,8 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var view: PlayerView
     private var key = ""
     private var mode = 0
+    private var isTorrent = false
+    private var torrentToken = -1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,7 +54,27 @@ class PlayerActivity : ComponentActivity() {
                 Toast.makeText(context, listOf("Ajustar", "Zoom", "Estirar")[mode], Toast.LENGTH_SHORT).show()
             }
         }
-        setContentView(view)
+        val torrent = intent.getBooleanExtra("torrent", false)
+        val root = android.widget.FrameLayout(this)
+        root.addView(view)
+        if (torrent) {
+            val tv = android.widget.TextView(this).apply {
+                setTextColor(android.graphics.Color.WHITE); textSize = 12f
+                setBackgroundColor(0x88000000.toInt()); setPadding(18, 8, 18, 8)
+            }
+            root.addView(tv, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END).apply { setMargins(0, 24, 24, 0) })
+            val h = android.os.Handler(mainLooper)
+            h.post(object : Runnable {
+                override fun run() {
+                    if (isFinishing) return
+                    tv.text = "🧲 " + com.baskettv23.mambavision.torrent.TorrentEngine.stats()
+                    h.postDelayed(this, 1000)
+                }
+            })
+        }
+        isTorrent = torrent
+        torrentToken = com.baskettv23.mambavision.torrent.TorrentEngine.token
+        setContentView(root)
 
         val headers = runCatching {
             val o = org.json.JSONObject(intent.getStringExtra("headers") ?: "")
@@ -61,7 +83,7 @@ class PlayerActivity : ComponentActivity() {
         val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: Http.UA
         val http = DefaultHttpDataSource.Factory().setUserAgent(ua).setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) })
-            .setConnectTimeoutMs(20000).setReadTimeoutMs(30000)
+            .setConnectTimeoutMs(20000).setReadTimeoutMs(if (isTorrent) 300000 else 30000)
         val p = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))
             .setSeekBackIncrementMs(Store.seekSec * 1000L).setSeekForwardIncrementMs(Store.seekSec * 1000L).build()
         player = p
@@ -103,6 +125,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onDestroy() {
         save()
         player?.release(); player = null
+        if (isTorrent) val t = torrentToken; Thread { com.baskettv23.mambavision.torrent.TorrentEngine.stopIf(t) }.start()
         super.onDestroy()
     }
 }

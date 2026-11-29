@@ -57,6 +57,7 @@ object Store {
     var lang by mutableStateOf("es-MX")
     var seekSec by mutableStateOf(10)
     var autoNext by mutableStateOf(true)
+    var torrents by mutableStateOf(true)
 
     val myList = mutableStateListOf<Media>()
     val history = mutableStateListOf<WatchEntry>()
@@ -78,6 +79,7 @@ object Store {
         lang = sp.getString("lang", "es-MX") ?: "es-MX"
         seekSec = sp.getInt("seek", 10)
         autoNext = sp.getBoolean("autoNext", true)
+        torrents = sp.getBoolean("torrents", true)
         runCatching {
             val a = JSONArray(sp.getString("myList", "[]"))
             for (i in 0 until a.length()) myList += Media.from(a.getJSONObject(i))
@@ -123,7 +125,7 @@ object Store {
         sp.edit().putString("tmdb", tmdbKey.trim()).putString("srcType", sourceType)
             .putString("xtHost", xtHost.trim()).putString("xtUser", xtUser.trim()).putString("xtPass", xtPass.trim())
             .putString("m3u", m3uUrl.trim()).putString("quality", quality)
-            .putLong("accent", accent).putString("lang", lang).putInt("seek", seekSec).putBoolean("autoNext", autoNext).apply()
+            .putLong("accent", accent).putString("lang", lang).putInt("seek", seekSec).putBoolean("autoNext", autoNext).putBoolean("torrents", torrents).apply()
     }
 
     fun inList(m: Media) = myList.any { it.type == m.type && it.id == m.id }
