@@ -5,6 +5,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for a in libtorrent4j libtorrent4j-android-arm64 libtorrent4j-android-arm libtorrent4j-android-x86_64; do
-            echo "== $a"; curl -s https://repo1.maven.org/maven2/org/libtorrent4j/$a/maven-metadata.xml | grep -E "<latest>|<release>|<version>" | tail -4
-          done
+          UA="MambaVision/1.0 (Android)"
+          echo "== manifest"; curl -s -A "$UA" -o m.json -w "%{http_code}\n" https://torrentio.strem.fun/manifest.json; head -c 900 m.json; echo
+          echo "== stream plain UA"; curl -s -A "$UA" -o s.json -w "%{http_code} %{size_download}\n" https://torrentio.strem.fun/stream/movie/tt0111161.json; head -c 200 s.json; echo
+          echo "== stream okhttp UA"; curl -s -A "okhttp/4.12.0" -o /dev/null -w "%{http_code} %{size_download}\n" https://torrentio.strem.fun/stream/movie/tt0111161.json
+          echo "== configured pipe raw"; curl -s -A "$UA" -o /dev/null -w "%{http_code} %{size_download}\n" "https://torrentio.strem.fun/sort=qualitysize|qualityfilter=480p,scr,cam/stream/movie/tt0111161.json"
+          echo "== configured pipe encoded"; curl -s -A "$UA" -o /dev/null -w "%{http_code} %{size_download}\n" "https://torrentio.strem.fun/sort=qualitysize%7Cqualityfilter=480p,scr,cam/stream/movie/tt0111161.json"
+          echo "== series"; curl -s -A "$UA" -o /dev/null -w "%{http_code} %{size_download}\n" "https://torrentio.strem.fun/stream/series/tt0903747:1:1.json"
