@@ -153,9 +153,12 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
         if (choices.isNotEmpty()) {
             AlertDialog(onDismissRequest = { choices = emptyList() }, containerColor = C.surface,
                 confirmButton = { TextButton({ choices = emptyList() }) { Text("Cancelar", color = C.gold) } },
-                title = { Text("Elige una versión", color = C.text) },
+                title = {
+                    val tor = choices.count { it.url.startsWith("magnet:") }
+                    Text(if (tor > 0) "Elige una versión (${choices.size - tor} directos · $tor 🧲)" else "Elige una versión", color = C.text, fontSize = 18.sp)
+                },
                 text = {
-                    LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
                         items(choices) { p ->
                             Text(p.name, color = C.text, fontSize = 15.sp,
                                 modifier = Modifier.fillMaxWidth().clickable { pick(p) }.padding(vertical = 12.dp))
@@ -171,6 +174,7 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
                     val t = Addons.lastTorrents
                     Text("No encontré \"${m.title}\" en tu fuente ni en tus add-ons." +
                         (if (t > 0 && !Store.torrents) " Tus add-ons dieron $t torrent(s); activa \"Reproducir torrents\" en Ajustes." else "") +
+                        (if (Addons.lastErrors.isNotEmpty()) "\n\nProblemas:\n" + Addons.lastErrors.joinToString("\n") else "") +
                         " Puedes ver el tráiler mientras tanto.", color = C.muted)
                 },
                 confirmButton = { TextButton({ notFound = null; trailer(m) }) { Text("Ver tráiler", color = C.gold) } },

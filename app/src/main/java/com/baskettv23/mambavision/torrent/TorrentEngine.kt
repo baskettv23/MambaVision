@@ -25,16 +25,6 @@ import kotlin.concurrent.thread
  * http://127.0.0.1 para que ExoPlayer lo reproduzca mientras descarga.
  */
 object TorrentEngine {
-    private val trackers = listOf(
-        "udp://tracker.opentrackr.org:1337/announce",
-        "udp://open.stealth.si:80/announce",
-        "udp://tracker.torrent.eu.org:451/announce",
-        "udp://exodus.desync.com:6969/announce",
-        "udp://open.demonii.com:1337/announce",
-        "udp://tracker.openbittorrent.com:6969/announce",
-        "udp://explodie.org:6969/announce",
-        "udp://tracker.tiny-vps.com:6969/announce",
-    )
     private val videoExt = listOf("mkv", "mp4", "avi", "m4v", "mov", "webm", "ts", "wmv", "flv", "mpg", "mpeg")
 
     @Volatile private var session: SessionManager? = null
@@ -55,16 +45,6 @@ object TorrentEngine {
 
     /** Para solo si sigue siendo el mismo torrent (evita cortar el siguiente episodio). */
     fun stopIf(t: Int) { if (t == token) stop() }
-
-    /** Crea el enlace magnet a partir de lo que da el add-on. */
-    fun magnet(infoHash: String, name: String, sources: List<String>, fileIdx: Int?): String {
-        val tr = (sources.filter { it.startsWith("tracker:") }.map { it.removePrefix("tracker:") } + trackers).distinct()
-        val sb = StringBuilder("magnet:?xt=urn:btih:").append(infoHash.lowercase())
-        if (name.isNotBlank()) sb.append("&dn=").append(URLEncoder.encode(name.take(80), "UTF-8"))
-        tr.forEach { sb.append("&tr=").append(URLEncoder.encode(it, "UTF-8")) }
-        if (fileIdx != null) sb.append("&mvidx=").append(fileIdx)
-        return sb.toString()
-    }
 
     fun stats(): String {
         val st = runCatching { handle?.status() }.getOrNull() ?: return ""

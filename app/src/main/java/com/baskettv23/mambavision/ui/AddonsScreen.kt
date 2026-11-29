@@ -42,6 +42,8 @@ fun AddonsScreen(open: (Media) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var remove by remember { mutableStateOf<Addon?>(null) }
     var opening by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf<String?>(null) }
+    var testResult by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     fun add() {
         if (url.isBlank()) return
@@ -105,6 +107,11 @@ fun AddonsScreen(open: (Media) -> Unit) {
                     if (a.description.isNotBlank()) Text(a.description, color = C.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(a.url, color = C.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (testing == a.url) CircularProgressIndicator(color = C.gold, modifier = Modifier.size(22.dp))
+                else IconButton({
+                    testing = a.url
+                    scope.launch { val r = Addons.test(a); testing = null; testResult = a.name to r }
+                }) { Icon(Icons.Outlined.NetworkCheck, "Probar", tint = C.gold) }
                 IconButton({ Store.moveAddon(a, true) }) { Icon(Icons.Outlined.KeyboardArrowUp, "Subir", tint = C.muted) }
                 IconButton({ Store.moveAddon(a, false) }) { Icon(Icons.Outlined.KeyboardArrowDown, "Bajar", tint = C.muted) }
                 IconButton({ remove = a }) { Icon(Icons.Outlined.Delete, "Quitar", tint = C.red) }
@@ -118,6 +125,12 @@ fun AddonsScreen(open: (Media) -> Unit) {
 
     if (opening) AlertDialog(onDismissRequest = {}, confirmButton = {}, containerColor = C.surface,
         text = { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = C.gold, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(14.dp)); Text("Abriendo…", color = C.muted) } })
+
+    testResult?.let { (n, r) ->
+        AlertDialog(onDismissRequest = { testResult = null }, containerColor = C.surface,
+            title = { Text("Prueba: $n", color = C.text) }, text = { Text(r, color = C.muted) },
+            confirmButton = { TextButton({ testResult = null }) { Text("OK", color = C.gold) } })
+    }
 
     remove?.let { a ->
         AlertDialog(onDismissRequest = { remove = null }, containerColor = C.surface,

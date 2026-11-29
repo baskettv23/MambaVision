@@ -2,7 +2,6 @@ package com.baskettv23.mambavision.data
 
 import com.baskettv23.mambavision.core.Http
 import com.baskettv23.mambavision.core.Store
-import com.baskettv23.mambavision.torrent.TorrentEngine
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -62,6 +61,8 @@ object Addons {
     /** Títulos abiertos desde un add-on con id propio (no IMDb): "movie:123" → (urlAddon, idPropio). */
     private val customIds = HashMap<String, Pair<String, String>>()
     var lastTorrents = 0; private set
+    /** Errores de la última búsqueda, para mostrarlos. */
+    var lastErrors: List<String> = emptyList(); private set
 
     fun normalize(raw: String): String {
         var u = raw.trim()
@@ -162,10 +163,34 @@ object Addons {
             }.distinct()
             ids.map { a to it }
         }
-        val res = jobs.map { (a, id) -> async { withTimeoutOrNull(25_000) { runCatching { fetchStreams(a, stype, id) }.getOrNull() } ?: StreamResult(emptyList(), 0) } }.awaitAll()
+        val errors = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val res = jobs.map { (a, id) ->
+            async {
+                val r = withTimeoutOrNull(45_000) {
+                    runCatching { fetchStreams(a, stype, id) }.onFailure { errors += "${a.name}: ${it.message ?: it.javaClass.simpleName}" }.getOrNull()
+                }
+                if (r == null && errors.none { it.startsWith(a.name) }) errors += "${a.name}: no contestó a tiempo"
+                r ?: StreamResult(emptyList(), 0)
+            }
+        }.awaitAll()
         lastTorrents = res.sumOf { it.torrents }
-        // primero enlaces directos, luego torrents
-        res.flatMap { it.playable }.sortedBy { it.url.startsWith("magnet:") }
+        lastErrors = errors.toList()
+        // primero enlaces directos; los torrents por más seeds
+        val all = res.flatMap { it.playable }
+        all.filter { !it.url.startsWith("magnet:") } + all.filter { it.url.startsWith("magnet:") }.sortedByDescending { seeds(it.name) }
+    }
+
+    private fun seeds(name: String) = Regex("""👤\s*(\d+)""").find(name)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+
+    /** Prueba rápida: pide enlaces de una película conocida. */
+    suspend fun test(a: Addon): String {
+        if (!a.hasStreams) return "Este add-on no da enlaces (solo catálogos)."
+        val id = if (a.takesImdb) "tt0111161" else return "Este add-on usa ids propios; pruébalo desde una ficha."
+        return runCatching {
+            val r = withTimeoutOrNull(45_000) { fetchStreams(a, "movie", id) } ?: return "No contestó a tiempo (45 s)."
+            val direct = r.playable.count { !it.url.startsWith("magnet:") }
+            "Funciona ✅  ${direct} directos · ${r.torrents} torrents" + if (r.torrents > 0 && !Store.torrents) " (torrents apagados en Ajustes)" else ""
+        }.getOrElse { "Error: ${it.message ?: it.javaClass.simpleName}" }
     }
 
     /** Para add-ons con ids propios: busca el id del episodio en su "meta". */
@@ -191,7 +216,7 @@ object Addons {
                 if (!Store.torrents) return@mapNotNull null
                 val sources = o.optJSONArray("sources")?.let { s -> (0 until s.length()).map { s.optString(it) } } ?: emptyList()
                 val idx = if (o.has("fileIdx") && !o.isNull("fileIdx")) o.optInt("fileIdx") else null
-                return@mapNotNull Playable("🧲 ${a.name}: ${label.ifBlank { "Torrent" }}", TorrentEngine.magnet(hash, label, sources, idx))
+                return@mapNotNull Playable("🧲 ${a.name}: ${label.ifBlank { "Torrent" }}", Magnet.build(hash, label, sources, idx))
             }
             val headers = o.optJSONObject("behaviorHints")?.optJSONObject("proxyHeaders")?.optJSONObject("request")
             Playable("${a.name}: ${label.ifBlank { "Enlace" }}", url, headers?.toString() ?: "")
