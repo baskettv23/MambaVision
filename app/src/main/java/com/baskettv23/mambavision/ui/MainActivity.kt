@@ -130,4 +130,3 @@ fun TopBar(tab: Tab, onTab: (Tab) -> Unit, onExit: () -> Unit) {
     }
 }
 
-private fun Modifier.clip(RoundedCornerShape(28.dp)) = this.then(Modifier.background(Color.Transparent, RoundedCornerShape(28.dp)))
