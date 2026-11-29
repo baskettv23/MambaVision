@@ -3,12 +3,40 @@ on: { push: { branches: [probe] } }
 jobs:
   p:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
-      - run: |
-          UA="MambaVision/1.0 (Android)"
-          echo "== manifest"; curl -s -A "$UA" -o m.json -w "%{http_code}\n" https://torrentio.strem.fun/manifest.json; head -c 900 m.json; echo
-          echo "== stream plain UA"; curl -s -A "$UA" -o s.json -w "%{http_code} %{size_download}\n" https://torrentio.strem.fun/stream/movie/tt0111161.json; head -c 200 s.json; echo
-          echo "== stream okhttp UA"; curl -s -A "okhttp/4.12.0" -o /dev/null -w "%{http_code} %{size_download}\n" https://torrentio.strem.fun/stream/movie/tt0111161.json
-          echo "== configured pipe raw"; curl -s -A "$UA" -o /dev/null -w "%{http_code} %{size_download}\n" "https://torrentio.strem.fun/sort=qualitysize|qualityfilter=480p,scr,cam/stream/movie/tt0111161.json"
-          echo "== configured pipe encoded"; curl -s -A "$UA" -o /dev/null -w "%{http_code} %{size_download}\n" "https://torrentio.strem.fun/sort=qualitysize%7Cqualityfilter=480p,scr,cam/stream/movie/tt0111161.json"
-          echo "== series"; curl -s -A "$UA" -o /dev/null -w "%{http_code} %{size_download}\n" "https://torrentio.strem.fun/stream/series/tt0903747:1:1.json"
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - name: Build (service exported for test)
+        run: |
+          sed -i 's|android:process=":torrent"|android:process=":torrent" android:exported="true" tools:ignore="ExportedService"|; s|android:exported="false" />|/>|' app/src/main/AndroidManifest.xml || true
+          python3 - <<'PY'
+          p='app/src/main/AndroidManifest.xml'; s=open(p).read()
+          s=s.replace('xmlns:android="http://schemas.android.com/apk/res/android">','xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">',1)
+          open(p,'w').write(s)
+          PY
+          grep -n -A4 "TorrentService" app/src/main/AndroidManifest.xml
+          gradle assembleRelease --no-daemon -q
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r app/build/outputs/apk/release/app-release.apk
+            adb logcat -c
+            adb forward tcp:48765 tcp:48765
+            adb shell am start -n com.baskettv23.mambavision/.ui.MainActivity ; sleep 5
+            adb shell am startservice -n com.baskettv23.mambavision/.torrent.TorrentService -a mambavision.torrent.START --es magnet "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=wss%3A%2F%2Ftracker.btorrent.xyz&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce" --el token 1 ; for i in $(seq 1 40); do sleep 4; echo "t=$i $(curl -s -m 3 http://127.0.0.1:48765/status)"; adb shell pidof com.baskettv23.mambavision:torrent || echo "TORRENT PROCESS DEAD"; done
+            curl -s -m 20 -r 0-99999 -o part.bin -w "video http %{http_code} bytes %{size_download}\n" http://127.0.0.1:48765/video/1.mp4 || true
+            echo "===== LOGCAT ====="; adb logcat -d | grep -iE "mambavision|libtorrent|torrent4j|FATAL|DEBUG  |AndroidRuntime|crash|tombstone|signal" | tail -150
+            echo "===== CRASH FILE ====="; adb shell run-as com.baskettv23.mambavision cat files/crash_torrent.txt || true
