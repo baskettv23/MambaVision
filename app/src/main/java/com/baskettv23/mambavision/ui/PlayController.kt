@@ -22,7 +22,11 @@ import com.baskettv23.mambavision.data.Playable
 import com.baskettv23.mambavision.data.Source
 import com.baskettv23.mambavision.data.Tmdb
 import com.baskettv23.mambavision.player.PlayerActivity
+import com.baskettv23.mambavision.core.Http
+import com.baskettv23.mambavision.torrent.Crash
 import com.baskettv23.mambavision.torrent.TorrentEngine
+import com.baskettv23.mambavision.torrent.TorrentService
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -32,6 +36,8 @@ import kotlinx.coroutines.launch
 class PlayController(private val ctx: Context, private val scope: CoroutineScope, private val goProfile: () -> Unit) {
     var busy by mutableStateOf<String?>(null)
     private var torrentJob: kotlinx.coroutines.Job? = null
+    private var torrentToken = 0L
+    var torrentError by mutableStateOf<String?>(null)
     var choices by mutableStateOf<List<Playable>>(emptyList())
     var notFound by mutableStateOf<Media?>(null)
     var noSource by mutableStateOf(false)
@@ -107,29 +113,53 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
         Store.upsert(entry.copy(updated = System.currentTimeMillis()))
         val name = if (entry.media.isMovie) entry.media.title else "${entry.media.title} · ${entry.label} ${entry.epTitle}"
         if (entry.url.startsWith("magnet:")) {
-            busy = "Conectando al torrent…"
+            busy = "Iniciando motor de torrents…"
+            val tok = System.currentTimeMillis()
+            torrentToken = tok
+            Crash.take(ctx, "torrent")
             torrentJob = scope.launch {
-                runCatching { TorrentEngine.prepare(ctx, entry.url) { s -> busy = s } }
-                    .onSuccess { local -> busy = null; launchPlayer(local, "", name, entry.key, true) }
-                    .onFailure {
-                        busy = null
-                        if (it !is kotlinx.coroutines.CancellationException) Toast.makeText(ctx, it.message ?: "Error con el torrent", Toast.LENGTH_LONG).show()
-                        TorrentEngine.stop()
+                runCatching { TorrentService.start(ctx, entry.url, tok) }.onFailure { busy = null; torrentError = "No se pudo iniciar el motor: ${it.message}"; return@launch }
+                val base = "http://127.0.0.1:${TorrentEngine.PORT}"
+                var misses = 0
+                var seen = false
+                val t0 = System.currentTimeMillis()
+                while (true) {
+                    delay(800)
+                    val st = runCatching { Http.obj("$base/status") }.getOrNull()
+                    if (st == null || st.optLong("token") != tok) {
+                        misses++
+                        // el proceso del motor se cerró (fallo nativo)
+                        if ((seen && st == null && misses > 4) || misses > 40) {
+                            busy = null
+                            val crash = Crash.take(ctx, "torrent")
+                            torrentError = "El motor de torrents se cerró." + (crash?.let { "\n\n" + it.take(1500) } ?: "")
+                            return@launch
+                        }
+                        continue
                     }
+                    seen = true; misses = 0
+                    val stats = st.optString("stats")
+                    busy = listOf(st.optString("msg"), st.optString("file"), stats).filter { it.isNotBlank() }.joinToString("\n")
+                    when (st.optString("state")) {
+                        "ready" -> { busy = null; launchPlayer("$base/video/$tok.${st.optString("ext", "mp4")}", "", name, entry.key, true, tok); return@launch }
+                        "error" -> { busy = null; torrentError = st.optString("msg"); TorrentService.stop(ctx, tok); return@launch }
+                    }
+                    if (System.currentTimeMillis() - t0 > 300_000) { busy = null; torrentError = "Se tardó demasiado. Prueba otra versión con más seeds."; TorrentService.stop(ctx, tok); return@launch }
+                }
             }
         } else launchPlayer(entry.url, entry.headers, name, entry.key, false)
     }
 
-    private fun launchPlayer(url: String, headers: String, name: String, key: String, torrent: Boolean) {
+    private fun launchPlayer(url: String, headers: String, name: String, key: String, torrent: Boolean, token: Long = 0L) {
         ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
             .putExtra("url", url).putExtra("headers", headers).putExtra("title", name).putExtra("key", key)
-            .putExtra("torrent", torrent)
+            .putExtra("torrent", torrent).putExtra("torrentToken", token)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     fun cancelTorrent() {
         torrentJob?.cancel(); torrentJob = null; busy = null
-        Thread { TorrentEngine.stop() }.start()
+        TorrentService.stop(ctx, torrentToken)
     }
 
     fun trailer(m: Media) {
@@ -179,6 +209,12 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
                 },
                 confirmButton = { TextButton({ notFound = null; trailer(m) }) { Text("Ver tráiler", color = C.gold) } },
                 dismissButton = { TextButton({ notFound = null }) { Text("Cerrar", color = C.muted) } })
+        }
+        torrentError?.let { msg ->
+            AlertDialog(onDismissRequest = { torrentError = null }, containerColor = C.surface,
+                title = { Text("No se pudo abrir el torrent", color = C.text) },
+                text = { LazyColumn(Modifier.heightIn(max = 300.dp)) { item { Text(msg, color = C.muted, fontSize = 13.sp) } } },
+                confirmButton = { TextButton({ torrentError = null }) { Text("OK", color = C.gold) } })
         }
         if (noSource) {
             AlertDialog(onDismissRequest = { noSource = false }, containerColor = C.surface,

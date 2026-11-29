@@ -29,7 +29,7 @@ class PlayerActivity : ComponentActivity() {
     private var key = ""
     private var mode = 0
     private var isTorrent = false
-    private var torrentToken = -1
+    private var torrentToken = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,17 +63,17 @@ class PlayerActivity : ComponentActivity() {
                 setBackgroundColor(0x88000000.toInt()); setPadding(18, 8, 18, 8)
             }
             root.addView(tv, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END).apply { setMargins(0, 24, 24, 0) })
-            val h = android.os.Handler(mainLooper)
-            h.post(object : Runnable {
-                override fun run() {
-                    if (isFinishing) return
-                    tv.text = "🧲 " + com.baskettv23.mambavision.torrent.TorrentEngine.stats()
-                    h.postDelayed(this, 1000)
+            val statusUrl = "http://127.0.0.1:${com.baskettv23.mambavision.torrent.TorrentEngine.PORT}/status"
+            Thread {
+                while (!isFinishing && !isDestroyed) {
+                    val s = runCatching { org.json.JSONObject(java.net.URL(statusUrl).readText()).optString("stats") }.getOrDefault("motor sin respuesta")
+                    runOnUiThread { tv.text = "🧲 $s" }
+                    Thread.sleep(1000)
                 }
-            })
+            }.apply { isDaemon = true }.start()
         }
         isTorrent = torrent
-        torrentToken = com.baskettv23.mambavision.torrent.TorrentEngine.token
+        torrentToken = intent.getLongExtra("torrentToken", 0L)
         setContentView(root)
 
         val headers = runCatching {
@@ -125,7 +125,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onDestroy() {
         save()
         player?.release(); player = null
-        if (isTorrent) { val t = torrentToken; Thread { com.baskettv23.mambavision.torrent.TorrentEngine.stopIf(t) }.start() }
+        if (isTorrent) com.baskettv23.mambavision.torrent.TorrentService.stop(this, torrentToken)
         super.onDestroy()
     }
 }

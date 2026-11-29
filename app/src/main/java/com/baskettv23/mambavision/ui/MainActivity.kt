@@ -72,6 +72,7 @@ fun Root(onExit: () -> Unit) {
 
     var menuOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { com.baskettv23.mambavision.data.Addons.refreshAll() } }
+    var lastCrash by remember { mutableStateOf(com.baskettv23.mambavision.torrent.Crash.take(ctx, "app")) }
     Box(Modifier.fillMaxSize().background(C.bg)) {
         val detail = stack.lastOrNull()
         if (detail != null) {
@@ -91,6 +92,17 @@ fun Root(onExit: () -> Unit) {
             SideMenu(tab, menuOpen, { menuOpen = it }, { tab = it; menuOpen = false }, onExit)
         }
         player.Dialogs()
+        lastCrash?.let { c ->
+            AlertDialog(onDismissRequest = { lastCrash = null }, containerColor = C.surface,
+                title = { Text("La app se cerró la última vez", color = C.text) },
+                text = { Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) { Text(c.take(2000), color = C.muted, fontSize = 12.sp) } },
+                confirmButton = { TextButton({ lastCrash = null }) { Text("OK", color = C.gold) } },
+                dismissButton = { TextButton({
+                    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("error", c))
+                    lastCrash = null
+                }) { Text("Copiar", color = C.muted) } })
+        }
     }
 }
 

@@ -36,6 +36,11 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:theme="@style/AppTheme" />
 
+        <service
+            android:name=".torrent.TorrentService"
+            android:process=":torrent"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
