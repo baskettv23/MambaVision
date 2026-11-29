@@ -49,7 +49,7 @@ fun clearHomeCache() { cache = null }
 @Composable
 fun HomeScreen(player: PlayController, open: (Media) -> Unit, goProfile: () -> Unit) {
     if (Store.tmdbKey.isBlank()) {
-        Box(Modifier.fillMaxSize().padding(top = 80.dp)) {
+        Box(Modifier.fillMaxSize().padding(top = 30.dp)) {
             Message("Bienvenido a MambaVision", "Para ver el catálogo, pega tu API key gratis de TMDB (themoviedb.org) en Perfil.", "Ir a Perfil", goProfile)
         }
         return
@@ -79,10 +79,10 @@ fun HomeScreen(player: PlayController, open: (Media) -> Unit, goProfile: () -> U
 
     val d = data
     when {
-        d == null && error != null -> Box(Modifier.fillMaxSize().padding(top = 80.dp)) {
+        d == null && error != null -> Box(Modifier.fillMaxSize().padding(top = 30.dp)) {
             Message("No se pudo cargar", "Revisa tu internet o tu API key de TMDB.\n${error ?: ""}", "Reintentar") { reload++ }
         }
-        d == null -> Box(Modifier.fillMaxSize().padding(top = 120.dp)) { Loading() }
+        d == null -> Box(Modifier.fillMaxSize().padding(top = 60.dp)) { Loading() }
         else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
             item { Hero(d.hero, player, open) }
             item { ContinueRow(Store.history.filter { !it.finished && it.position > 0 }.take(15), player::resume) }

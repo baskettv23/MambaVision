@@ -34,7 +34,7 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 fun BrowseScreen(type: String, open: (Media) -> Unit) {
-    if (Store.tmdbKey.isBlank()) { Box(Modifier.padding(top = 90.dp)) { Message("Falta TMDB", "Pega tu API key de TMDB en Perfil.") }; return }
+    if (Store.tmdbKey.isBlank()) { Box(Modifier.padding(top = 30.dp)) { Message("Falta TMDB", "Pega tu API key de TMDB en Perfil.") }; return }
     var genres by remember(type) { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
     var genre by remember(type) { mutableStateOf<Int?>(null) }
     var sort by remember(type) { mutableStateOf(sorts[0].first) }
@@ -56,7 +56,7 @@ fun BrowseScreen(type: String, open: (Media) -> Unit) {
     LaunchedEffect(nearEnd, loading) { if (nearEnd && !loading && items.isNotEmpty() && page < 50) page++ }
 
     LazyVerticalGrid(GridCells.Adaptive(118.dp), state = grid, modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 76.dp, bottom = 30.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 30.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {

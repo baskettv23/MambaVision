@@ -65,7 +65,7 @@ fun AddonsScreen(open: (Media) -> Unit) {
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 80.dp, bottom = 40.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 24.dp, bottom = 40.dp)) {
         item {
             Column(Modifier.padding(horizontal = 24.dp)) {
                 Text("Add-ons", color = C.text, fontSize = 26.sp, fontWeight = FontWeight.Black)

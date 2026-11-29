@@ -15,6 +15,12 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,13 +39,13 @@ import com.baskettv23.mambavision.BuildConfig
 import com.baskettv23.mambavision.R
 import com.baskettv23.mambavision.data.Media
 
-enum class Tab(val label: String, val icon: ImageVector) {
+enum class Tab(val title: String, val icon: ImageVector) {
     Home("Inicio", Icons.Outlined.Home),
     Movies("Películas", Icons.Outlined.Movie),
     Series("Series", Icons.Outlined.Tv),
     Search("Buscar", Icons.Outlined.Search),
     Addons("Add-ons", Icons.Outlined.Extension),
-    Profile("", Icons.Outlined.Person),
+    Profile("Perfil", Icons.Outlined.Person),
     Settings("Ajustes", Icons.Outlined.Settings),
 }
 
@@ -64,23 +70,96 @@ fun Root(onExit: () -> Unit) {
         if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else tab = Tab.Home
     }
 
+    var menuOpen by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(C.bg)) {
         val detail = stack.lastOrNull()
         if (detail != null) {
             key(detail.type, detail.id) { DetailScreen(detail, player, open) { stack.removeAt(stack.lastIndex) } }
         } else {
-            when (tab) {
-                Tab.Home -> HomeScreen(player, open) { tab = Tab.Profile }
-                Tab.Movies -> BrowseScreen("movie", open)
-                Tab.Series -> BrowseScreen("tv", open)
-                Tab.Search -> SearchScreen(open)
-                Tab.Addons -> AddonsScreen(open)
-                Tab.Profile -> ProfileScreen { tab = Tab.Settings }
-                Tab.Settings -> SettingsScreen()
+            Box(Modifier.fillMaxSize().padding(start = RAIL_W.dp)) {
+                when (tab) {
+                    Tab.Home -> HomeScreen(player, open) { tab = Tab.Profile }
+                    Tab.Movies -> BrowseScreen("movie", open)
+                    Tab.Series -> BrowseScreen("tv", open)
+                    Tab.Search -> SearchScreen(open)
+                    Tab.Addons -> AddonsScreen(open)
+                    Tab.Profile -> ProfileScreen { tab = Tab.Settings }
+                    Tab.Settings -> SettingsScreen()
+                }
             }
-            TopBar(tab, { tab = it }, onExit)
+            SideMenu(tab, menuOpen, { menuOpen = it }, { tab = it; menuOpen = false }, onExit)
         }
         player.Dialogs()
+    }
+}
+
+const val RAIL_W = 76
+
+/**
+ * Menú en la esquina izquierda al estilo Nuvio: una barra de íconos flotante
+ * que se abre con nombres al tocar el logo o al moverte con el control remoto.
+ */
+@Composable
+fun SideMenu(tab: Tab, open: Boolean, setOpen: (Boolean) -> Unit, onTab: (Tab) -> Unit, onExit: () -> Unit) {
+    var focusCount by remember { mutableIntStateOf(0) }
+    val expanded = open || focusCount > 0
+    val width by animateDpAsState(if (expanded) 232.dp else 60.dp, label = "rail")
+
+    if (open) Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(
+        interactionSource = remember { MutableInteractionSource() }, indication = null) { setOpen(false) })
+
+    Column(
+        Modifier.fillMaxHeight().displayCutoutPadding().statusBarsPadding().navigationBarsPadding()
+            .padding(start = 8.dp, top = 10.dp, bottom = 10.dp)
+            .width(width)
+            .clip(RoundedCornerShape(30.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xF2131A28), Color(0xF20B0F18))))
+            .border(1.dp, C.line, RoundedCornerShape(30.dp))
+            .padding(vertical = 10.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.Start,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { setOpen(!open) }.padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(painterResource(R.drawable.ic_logo), "Menú", Modifier.size(36.dp))
+            if (expanded) {
+                Spacer(Modifier.width(10.dp))
+                Text(buildAnnotatedString {
+                    withStyle(SpanStyle(color = C.text)) { append("MAMBA") }
+                    withStyle(SpanStyle(color = C.gold)) { append("VISION") }
+                }, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Tab.entries.forEach { t -> MenuItem(t.icon, t.title, t == tab, expanded, { focusCount += if (it) 1 else -1 }) { onTab(t) } }
+        }
+        MenuItem(Icons.Outlined.PowerSettingsNew, "Salir", false, expanded, { focusCount += if (it) 1 else -1 }, onExit)
+        if (expanded) Text("v${BuildConfig.VERSION_NAME}", color = C.muted, fontSize = 11.sp, modifier = Modifier.padding(start = 14.dp, top = 4.dp))
+    }
+}
+
+@Composable
+private fun MenuItem(icon: ImageVector, label: String, selected: Boolean, expanded: Boolean, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier.fillMaxWidth().height(46.dp)
+            .onFocusChanged { if (it.isFocused != focused) { focused = it.isFocused; onFocus(it.isFocused) } }
+            .clip(shape)
+            .background(when { selected -> C.gold.copy(alpha = .18f); focused -> Color(0xFF2A3244); else -> Color.Transparent })
+            .then(if (focused) Modifier.border(1.5.dp, C.gold, shape) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, label, tint = if (selected) C.gold else C.muted, modifier = Modifier.size(24.dp))
+        if (expanded) {
+            Spacer(Modifier.width(14.dp))
+            Text(label, color = if (selected) C.text else C.muted, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 15.sp, maxLines = 1, softWrap = false)
+        }
     }
 }
 
@@ -95,45 +174,3 @@ fun Logo(size: Int = 34) {
         }, fontSize = (size * 0.66).sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
     }
 }
-
-@Composable
-fun TopBar(tab: Tab, onTab: (Tab) -> Unit, onExit: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color(0xF2080B12), Color(0xA0080B12), Color.Transparent)))
-            .statusBarsPadding().displayCutoutPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Logo()
-        Spacer(Modifier.width(14.dp))
-        Row(
-            Modifier.clip(RoundedCornerShape(28.dp)).background(Color(0xB3111723)).border(1.dp, C.line, RoundedCornerShape(28.dp)).padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Tab.entries.filter { it != Tab.Settings }.forEach { t ->
-                val sel = t == tab
-                Row(
-                    Modifier.then(if (sel) Modifier.background(Color(0xFF2A3244), RoundedCornerShape(24.dp)).border(1.dp, Color(0xFF3B465E), RoundedCornerShape(24.dp)) else Modifier)
-                        .focusClick(RoundedCornerShape(24.dp)) { onTab(t) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(t.icon, t.label, tint = if (sel) C.text else C.muted, modifier = Modifier.size(20.dp))
-                    if (t.label.isNotEmpty()) {
-                        Spacer(Modifier.width(7.dp))
-                        Text(t.label, color = if (sel) C.text else C.muted, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        Text("v${BuildConfig.VERSION_NAME}", color = C.muted, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        Spacer(Modifier.width(6.dp))
-        IconButton({ onTab(Tab.Settings) }, Modifier.then(if (tab == Tab.Settings) Modifier.background(Color(0xFF2A3244), RoundedCornerShape(50)) else Modifier)) {
-            Icon(Icons.Outlined.Settings, "Ajustes", tint = if (tab == Tab.Settings) C.gold else C.muted)
-        }
-        IconButton(onExit) { Icon(Icons.Outlined.PowerSettingsNew, "Salir", tint = C.muted) }
-    }
-}
-

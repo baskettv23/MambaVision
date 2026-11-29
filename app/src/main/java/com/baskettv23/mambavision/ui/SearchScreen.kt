@@ -35,7 +35,7 @@ fun SearchScreen(open: (Media) -> Unit) {
     val shown = if (q.trim().length < 2) trending else results
 
     LazyVerticalGrid(GridCells.Adaptive(118.dp), modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 76.dp, bottom = 30.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 30.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
