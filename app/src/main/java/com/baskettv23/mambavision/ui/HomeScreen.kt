@@ -109,7 +109,9 @@ private fun Hero(items: List<Media>, player: PlayController, open: (Media) -> Un
     // en TV no rota solo (si no, el foco del control se pierde)
     LaunchedEffect(items) { if (!tv) while (true) { delay(9000); idx = (idx + 1) % items.size } }
     LaunchedEffect(Unit) { if (tv) { delay(400); runCatching { firstFocus.requestFocus() } } }
-    val h = (LocalConfiguration.current.screenHeightDp * 0.92f).coerceIn(340f, 620f)
+    // alto real de la pantalla en las unidades actuales (en TV la interfaz está achicada)
+    val scale = androidx.compose.ui.platform.LocalDensity.current.density / androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.density
+    val h = (LocalConfiguration.current.screenHeightDp / scale * (if (scale < 1f) 0.78f else 0.92f)).coerceIn(340f, 900f)
     Crossfade(items[idx], animationSpec = tween(700), label = "hero") { m ->
         Box(Modifier.fillMaxWidth().height(h.dp)) {
             AsyncImage(m.backdrop, m.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

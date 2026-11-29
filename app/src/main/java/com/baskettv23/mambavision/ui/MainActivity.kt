@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { MambaTheme { Root(onExit = { finish() }) } }
+        setContent { MambaTheme { TvFit { Root(onExit = { finish() }) } } }
     }
 }
 
@@ -107,6 +107,23 @@ fun Root(onExit: () -> Unit) {
 }
 
 const val RAIL_W = 76
+
+/**
+ * En la TV todo se veía muy grande y pegado a los bordes:
+ * achica la interfaz (caben más pósters) y deja margen para el "overscan" del televisor.
+ */
+@Composable
+fun TvFit(content: @Composable () -> Unit) {
+    if (!isTv()) { content(); return }
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    Box(Modifier.fillMaxSize().background(C.bg)) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * 0.72f, d.fontScale),
+        ) {
+            Box(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 18.dp)) { content() }
+        }
+    }
+}
 
 /**
  * Menú en la esquina izquierda al estilo Nuvio: una barra de íconos flotante
