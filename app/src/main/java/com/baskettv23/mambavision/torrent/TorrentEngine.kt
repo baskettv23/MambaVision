@@ -9,7 +9,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import android.util.Log
+import org.libtorrent4j.AlertListener
 import org.libtorrent4j.Priority
+import org.libtorrent4j.Sha1Hash
+import org.libtorrent4j.alerts.Alert
 import org.libtorrent4j.SessionHandle
 import org.libtorrent4j.SessionManager
 import org.libtorrent4j.TorrentFlags
@@ -59,10 +63,26 @@ object TorrentEngine {
     }
 
     private fun statusJson(): String = JSONObject().put("app", "mambavision").put("token", token).put("state", state)
-        .put("msg", message).put("file", fileName).put("stats", stats()).put("ext", ext).toString()
+        .put("msg", message).put("file", fileName).put("stats", stats()).put("ext", ext)
+        .put("dht", runCatching { session?.dhtNodes() ?: -1 }.getOrDefault(-2L))
+        .put("listen", runCatching { session?.listenEndpoints()?.joinToString(",") ?: "" }.getOrDefault("?"))
+        .put("log", synchronized(log) { log.joinToString("\n") })
+        .toString()
+
+    private val log = ArrayDeque<String>()
+    private fun addLog(s: String) {
+        Log.d("MVT", s)
+        synchronized(log) { log.addLast(s.take(160)); while (log.size > 12) log.removeFirst() }
+    }
 
     private fun session(): SessionManager = session ?: synchronized(this) {
-        session ?: SessionManager().also { it.start(); session = it }
+        session ?: SessionManager().also { sm ->
+            sm.addListener(object : AlertListener {
+                override fun types(): IntArray? = null
+                override fun alert(alert: Alert<*>) { runCatching { addLog("${alert.type()}: ${alert.message()}") } }
+            })
+            sm.start(); session = sm
+        }
     }
 
     private fun pieceOf(pos: Long) = ((fileOffset + pos) / pieceLen).toInt()
@@ -99,26 +119,41 @@ object TorrentEngine {
         base.listFiles()?.forEach { runCatching { it.deleteRecursively() } }
         val s = session()
         message = "Buscando peers…"
-        val data = s.fetchMagnet(clean, 90, base)
-            ?: throw IllegalStateException("No se pudo conectar al torrent (sin peers). Prueba otra versión.")
-        if (token != tok) return
-        val ti = TorrentInfo.bdecode(data)
-        val fs = ti.files()
+        val hash = Regex("btih:([0-9a-fA-F]{40})").find(clean)?.groupValues?.get(1)
+            ?: throw IllegalStateException("Enlace magnet no válido")
+        s.download(clean, base, TorrentFlags.SEQUENTIAL_DOWNLOAD)
+        var th: TorrentHandle? = null
+        var ti: TorrentInfo? = null
+        val tm = System.currentTimeMillis()
+        while (ti == null) {
+            kotlin.coroutines.coroutineContext.ensureActive()
+            if (token != tok) return
+            if (th == null || !th.isValid) th = s.find(Sha1Hash.parseHex(hash.lowercase()))
+            ti = runCatching { th?.torrentFile() }.getOrNull()
+            if (ti != null) break
+            val peers = runCatching { th?.status()?.numPeers() ?: 0 }.getOrDefault(0)
+            message = "Buscando peers… ($peers conectados · DHT ${runCatching { s.dhtNodes() }.getOrDefault(0)})"
+            if (System.currentTimeMillis() - tm > 120_000) throw IllegalStateException("No se pudo conectar al torrent (sin peers). Prueba otra versión con más seeds.")
+            delay(700)
+        }
+        val torrent = th!!
+        handle = torrent
+        val tinfo = ti!!
+        val fs = tinfo.files()
         val all = 0 until fs.numFiles()
         val idx = wanted?.takeIf { it in all }
             ?: all.filter { fs.fileName(it).substringAfterLast('.').lowercase() in videoExt }.maxByOrNull { fs.fileSize(it) }
             ?: all.maxByOrNull { fs.fileSize(it) } ?: 0
         val prios = Array(fs.numFiles()) { if (it == idx) Priority.DEFAULT else Priority.IGNORE }
-        s.download(ti, base, null, prios, emptyList(), TorrentFlags.SEQUENTIAL_DOWNLOAD)
-        val th = s.find(ti.infoHash()) ?: throw IllegalStateException("No se pudo iniciar el torrent")
+        val th = torrent
+        th.prioritizeFiles(prios)
         th.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
 
-        fileOffset = fs.fileOffset(idx); fileSize = fs.fileSize(idx); pieceLen = ti.pieceLength()
+        fileOffset = fs.fileOffset(idx); fileSize = fs.fileSize(idx); pieceLen = tinfo.pieceLength()
         file = File(base, fs.filePath(idx))
         fileName = fs.fileName(idx)
         ext = fileName.substringAfterLast('.', "mp4").lowercase()
         lastPiece = pieceOf(fileSize - 1)
-        handle = th
         state = "loading"
 
         val first = pieceOf(0)
