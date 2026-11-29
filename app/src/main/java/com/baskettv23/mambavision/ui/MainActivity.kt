@@ -40,6 +40,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Search("Buscar", Icons.Outlined.Search),
     Addons("Add-ons", Icons.Outlined.Extension),
     Profile("", Icons.Outlined.Person),
+    Settings("Ajustes", Icons.Outlined.Settings),
 }
 
 class MainActivity : ComponentActivity() {
@@ -74,7 +75,8 @@ fun Root(onExit: () -> Unit) {
                 Tab.Series -> BrowseScreen("tv", open)
                 Tab.Search -> SearchScreen(open)
                 Tab.Addons -> AddonsScreen(open)
-                Tab.Profile -> ProfileScreen()
+                Tab.Profile -> ProfileScreen { tab = Tab.Settings }
+                Tab.Settings -> SettingsScreen()
             }
             TopBar(tab, { tab = it }, onExit)
         }
@@ -109,7 +111,7 @@ fun TopBar(tab: Tab, onTab: (Tab) -> Unit, onExit: () -> Unit) {
             Modifier.clip(RoundedCornerShape(28.dp)).background(Color(0xB3111723)).border(1.dp, C.line, RoundedCornerShape(28.dp)).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Tab.entries.forEach { t ->
+            Tab.entries.filter { it != Tab.Settings }.forEach { t ->
                 val sel = t == tab
                 Row(
                     Modifier.then(if (sel) Modifier.background(Color(0xFF2A3244), RoundedCornerShape(24.dp)).border(1.dp, Color(0xFF3B465E), RoundedCornerShape(24.dp)) else Modifier)
@@ -127,7 +129,10 @@ fun TopBar(tab: Tab, onTab: (Tab) -> Unit, onExit: () -> Unit) {
         }
         Spacer(Modifier.weight(1f))
         Text("v${BuildConfig.VERSION_NAME}", color = C.muted, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(6.dp))
+        IconButton({ onTab(Tab.Settings) }, Modifier.then(if (tab == Tab.Settings) Modifier.background(Color(0xFF2A3244), RoundedCornerShape(50)) else Modifier)) {
+            Icon(Icons.Outlined.Settings, "Ajustes", tint = if (tab == Tab.Settings) C.gold else C.muted)
+        }
         IconButton(onExit) { Icon(Icons.Outlined.PowerSettingsNew, "Salir", tint = C.muted) }
     }
 }

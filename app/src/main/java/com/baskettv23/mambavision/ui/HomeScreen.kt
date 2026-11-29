@@ -43,6 +43,9 @@ private class HomeData(
 
 private var cache: HomeData? = null
 
+/** Al cambiar el idioma, Inicio vuelve a cargar. */
+fun clearHomeCache() { cache = null }
+
 @Composable
 fun HomeScreen(player: PlayController, open: (Media) -> Unit, goProfile: () -> Unit) {
     if (Store.tmdbKey.isBlank()) {
@@ -55,8 +58,8 @@ fun HomeScreen(player: PlayController, open: (Media) -> Unit, goProfile: () -> U
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(reload, Store.tmdbKey) {
-        if (data != null && reload == 0) return@LaunchedEffect
+    LaunchedEffect(reload, Store.tmdbKey, Store.lang) {
+        if (cache != null && data != null && reload == 0) return@LaunchedEffect
         error = null
         runCatching {
             coroutineScope {

@@ -57,7 +57,7 @@ class PlayerActivity : ComponentActivity() {
         val http = DefaultHttpDataSource.Factory().setUserAgent(Http.UA).setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(20000).setReadTimeoutMs(30000)
         val p = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))
-            .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build()
+            .setSeekBackIncrementMs(Store.seekSec * 1000L).setSeekForwardIncrementMs(Store.seekSec * 1000L).build()
         player = p
         view.player = p
 
@@ -71,12 +71,20 @@ class PlayerActivity : ComponentActivity() {
                 Toast.makeText(this@PlayerActivity, "No se pudo reproducir: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
             }
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) { save(); finish() }
+                if (state == Player.STATE_ENDED) {
+                    save(); finish()
+                    if (Store.autoNext && key.startsWith("tv:")) onEnded?.invoke(key)
+                }
             }
         })
         p.playWhenReady = true
         p.prepare()
         if (title.isNotBlank()) Toast.makeText(this, title, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        /** Lo pone PlayController para pasar al siguiente episodio. */
+        var onEnded: ((String) -> Unit)? = null
     }
 
     private fun save() {

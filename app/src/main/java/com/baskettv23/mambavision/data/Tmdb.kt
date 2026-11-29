@@ -51,7 +51,7 @@ data class Details(
 
 object Tmdb {
     private const val B = "https://api.themoviedb.org/3"
-    private const val LANG = "es-MX"
+    private val LANG get() = Store.lang
 
     /** Acepta la API key (v3) o el token de lectura (v4, empieza con "eyJ"). */
     private val key get() = Store.tmdbKey.trim()

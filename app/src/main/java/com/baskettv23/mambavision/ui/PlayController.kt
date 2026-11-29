@@ -34,6 +34,7 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
     var notFound by mutableStateOf<Media?>(null)
     var noSource by mutableStateOf(false)
     private var template: WatchEntry? = null
+    private var override: WatchEntry? = null
 
     fun playMovie(m: Media) = find(WatchEntry(m, url = "")) {
         collect({ Source.findMovie(m) }) { Tmdb.imdbId(m)?.let { Addons.streams("movie", it) } ?: emptyList() }
@@ -55,6 +56,25 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
 
     fun resume(e: WatchEntry) = start(e)
 
+    init { PlayerActivity.onEnded = { key -> Store.entry(key)?.let { playNext(it) } } }
+
+    /** Siguiente episodio; si no existe, primer episodio de la próxima temporada. */
+    fun playNext(e: WatchEntry) {
+        val show = e.media
+        find(WatchEntry(show, e.season, e.episode + 1, "", url = "")) {
+            val same = collect({ Source.findEpisode(show, e.season, e.episode + 1) }) {
+                Tmdb.imdbId(show)?.let { Addons.streams("series", "$it:${e.season}:${e.episode + 1}") } ?: emptyList()
+            }
+            if (same.isNotEmpty()) same else {
+                val next = collect({ Source.findEpisode(show, e.season + 1, 1) }) {
+                    Tmdb.imdbId(show)?.let { Addons.streams("series", "$it:${e.season + 1}:1") } ?: emptyList()
+                }
+                if (next.isNotEmpty()) override = WatchEntry(show, e.season + 1, 1, "", url = "")
+                next
+            }
+        }
+    }
+
     private fun find(t: WatchEntry, search: suspend () -> List<Playable>) {
         if (!Store.hasSource && !Store.hasStreamAddons) { noSource = true; return }
         busy = if (t.media.isMovie) "Buscando ${t.media.title}…" else "Buscando ${t.media.title} ${t.label}…"
@@ -63,7 +83,7 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
             busy = null
             r.onFailure { Toast.makeText(ctx, it.message ?: "Error con tu fuente", Toast.LENGTH_LONG).show() }
             r.onSuccess { list ->
-                template = t
+                template = override ?: t; override = null
                 when {
                     list.isEmpty() -> notFound = t.media
                     list.size == 1 || Store.quality != "Auto" -> pick(list.first())

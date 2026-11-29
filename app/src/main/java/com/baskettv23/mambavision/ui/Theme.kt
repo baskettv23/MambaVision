@@ -4,13 +4,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import com.baskettv23.mambavision.core.Store
 
 object C {
     val bg = Color(0xFF080B12)
     val surface = Color(0xFF111723)
     val card = Color(0xFF161D2B)
     val line = Color(0xFF263045)
-    val gold = Color(0xFFE6B33E)
+    /** Color principal: se cambia en Ajustes → Colores. */
+    val gold: Color get() = Color(Store.accent)
     val text = Color(0xFFF2F4F8)
     val muted = Color(0xFF8E9AB0)
     val green = Color(0xFF3CCB6A)

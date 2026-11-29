@@ -52,6 +52,10 @@ object Store {
     var xtPass by mutableStateOf("")
     var m3uUrl by mutableStateOf("")
     var quality by mutableStateOf("Auto")
+    var accent by mutableStateOf(0xFFE6B33EL)
+    var lang by mutableStateOf("es-MX")
+    var seekSec by mutableStateOf(10)
+    var autoNext by mutableStateOf(true)
 
     val myList = mutableStateListOf<Media>()
     val history = mutableStateListOf<WatchEntry>()
@@ -69,6 +73,10 @@ object Store {
         xtPass = sp.getString("xtPass", "") ?: ""
         m3uUrl = sp.getString("m3u", "") ?: ""
         quality = sp.getString("quality", "Auto") ?: "Auto"
+        accent = sp.getLong("accent", 0xFFE6B33EL)
+        lang = sp.getString("lang", "es-MX") ?: "es-MX"
+        seekSec = sp.getInt("seek", 10)
+        autoNext = sp.getBoolean("autoNext", true)
         runCatching {
             val a = JSONArray(sp.getString("myList", "[]"))
             for (i in 0 until a.length()) myList += Media.from(a.getJSONObject(i))
@@ -109,7 +117,8 @@ object Store {
     fun saveSettings() {
         sp.edit().putString("tmdb", tmdbKey.trim()).putString("srcType", sourceType)
             .putString("xtHost", xtHost.trim()).putString("xtUser", xtUser.trim()).putString("xtPass", xtPass.trim())
-            .putString("m3u", m3uUrl.trim()).putString("quality", quality).apply()
+            .putString("m3u", m3uUrl.trim()).putString("quality", quality)
+            .putLong("accent", accent).putString("lang", lang).putInt("seek", seekSec).putBoolean("autoNext", autoNext).apply()
     }
 
     fun inList(m: Media) = myList.any { it.type == m.type && it.id == m.id }

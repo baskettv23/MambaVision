@@ -40,10 +40,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private fun dirSize(f: File): Long = if (f.isDirectory) (f.listFiles() ?: emptyArray()).sumOf { dirSize(it) } else f.length()
+fun dirSize(f: File): Long = if (f.isDirectory) (f.listFiles() ?: emptyArray()).sumOf { dirSize(it) } else f.length()
 
 @Composable
-private fun Panel(title: String, icon: ImageVector, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+fun Panel(title: String, icon: ImageVector, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.background(C.surface, RoundedCornerShape(26.dp)).border(1.dp, C.line, RoundedCornerShape(26.dp)).padding(22.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = C.text, modifier = Modifier.size(26.dp))
@@ -57,7 +57,7 @@ private fun Panel(title: String, icon: ImageVector, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun ActionRow(icon: ImageVector, text: String, onClick: () -> Unit) {
+fun ActionRow(icon: ImageVector, text: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(C.card, RoundedCornerShape(14.dp))
         .focusClick(RoundedCornerShape(14.dp), onClick).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -68,7 +68,7 @@ private fun ActionRow(icon: ImageVector, text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Stat(value: String, label: String, color: Color, modifier: Modifier) {
+fun Stat(value: String, label: String, color: Color, modifier: Modifier) {
     Column(modifier.background(C.surface, RoundedCornerShape(20.dp)).border(1.dp, C.line, RoundedCornerShape(20.dp)).padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, color = color, fontSize = 30.sp, fontWeight = FontWeight.Black)
@@ -77,7 +77,7 @@ private fun Stat(value: String, label: String, color: Color, modifier: Modifier)
 }
 
 @Composable
-private fun Field(label: String, value: String, password: Boolean = false, onChange: (String) -> Unit) {
+fun Field(label: String, value: String, password: Boolean = false, onChange: (String) -> Unit) {
     OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Uri),
@@ -86,7 +86,7 @@ private fun Field(label: String, value: String, password: Boolean = false, onCha
 }
 
 @Composable
-fun ProfileScreen() {
+fun ProfileScreen(goSettings: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
@@ -156,32 +156,10 @@ fun ProfileScreen() {
                     Stat("${Store.history.size}", "Vistos", C.gold, Modifier.weight(1f))
                     Stat("%.1f MB".format(cacheMb), "Caché", C.green, Modifier.weight(1f))
                 }
-                Spacer(Modifier.height(16.dp))
-                Panel("FUENTE DE CONTENIDO", Icons.Outlined.Dns) {
-                    Text("Catálogo (pósters, sinopsis, tráilers)", color = C.muted, fontSize = 13.sp)
-                    Field("API key o token de TMDB", Store.tmdbKey) { Store.tmdbKey = it }
-                    TextButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.themoviedb.org/settings/api"))) }) {
-                        Text("Conseguir key gratis en themoviedb.org", color = C.gold)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text("Video (tu proveedor)", color = C.muted, fontSize = 13.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                        Chip("Xtream Codes", Store.sourceType == "xtream") { Store.sourceType = "xtream" }
-                        Chip("Lista M3U", Store.sourceType == "m3u") { Store.sourceType = "m3u" }
-                    }
-                    if (Store.sourceType == "xtream") {
-                        Field("Servidor (http://dominio:puerto)", Store.xtHost) { Store.xtHost = it }
-                        Field("Usuario", Store.xtUser) { Store.xtUser = it }
-                        Field("Contraseña", Store.xtPass, password = true) { Store.xtPass = it }
-                    } else {
-                        Field("URL de la lista M3U (películas/series)", Store.m3uUrl) { Store.m3uUrl = it }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    MambaButton("Guardar y verificar", Icons.Filled.Save, primary = true) { verify() }
-                }
             }
             Column(Modifier.weight(1f)) {
                 Panel("PREFERENCIAS Y MANTENIMIENTO", Icons.Outlined.Tune) {
+                    ActionRow(Icons.Outlined.Settings, "Ajustes (fuente, colores, idioma…)") { goSettings() }
                     ActionRow(Icons.Outlined.HighQuality, "Calidad Preferida: ${Store.quality}") {
                         val i = Store.qualities.indexOf(Store.quality)
                         Store.quality = Store.qualities[(i + 1) % Store.qualities.size]
