@@ -125,7 +125,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onDestroy() {
         save()
         player?.release(); player = null
-        if (isTorrent) val t = torrentToken; Thread { com.baskettv23.mambavision.torrent.TorrentEngine.stopIf(t) }.start()
+        if (isTorrent) { val t = torrentToken; Thread { com.baskettv23.mambavision.torrent.TorrentEngine.stopIf(t) }.start() }
         super.onDestroy()
     }
 }
