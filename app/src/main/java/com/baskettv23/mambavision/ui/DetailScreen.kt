@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -95,8 +96,11 @@ fun DetailScreen(start: Media, player: PlayController, open: (Media) -> Unit, ba
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (m.isMovie) {
                                 val e = Store.entry("movie:${m.id}")
+                                val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+                                val tv = isTv()
+                                LaunchedEffect(Unit) { if (tv) { kotlinx.coroutines.delay(300); runCatching { fr.requestFocus() } } }
                                 val resume = e != null && !e.finished && e.position > 0
-                                MambaButton(if (resume) "Continuar" else "Ver ahora", Icons.Filled.PlayArrow, primary = true) {
+                                MambaButton(if (resume) "Continuar" else "Ver ahora", Icons.Filled.PlayArrow, primary = true, modifier = Modifier.focusRequester(fr)) {
                                     if (resume) player.resume(e!!) else player.playMovie(m)
                                 }
                             } else {

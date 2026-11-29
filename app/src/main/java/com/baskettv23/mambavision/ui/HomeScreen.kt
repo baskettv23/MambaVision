@@ -10,6 +10,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -102,7 +104,11 @@ fun HomeScreen(player: PlayController, open: (Media) -> Unit, goProfile: () -> U
 private fun Hero(items: List<Media>, player: PlayController, open: (Media) -> Unit) {
     if (items.isEmpty()) return
     var idx by remember { mutableIntStateOf(0) }
-    LaunchedEffect(items) { while (true) { delay(9000); idx = (idx + 1) % items.size } }
+    val tv = isTv()
+    val firstFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // en TV no rota solo (si no, el foco del control se pierde)
+    LaunchedEffect(items) { if (!tv) while (true) { delay(9000); idx = (idx + 1) % items.size } }
+    LaunchedEffect(Unit) { if (tv) { delay(400); runCatching { firstFocus.requestFocus() } } }
     val h = (LocalConfiguration.current.screenHeightDp * 0.92f).coerceIn(340f, 620f)
     Crossfade(items[idx], animationSpec = tween(700), label = "hero") { m ->
         Box(Modifier.fillMaxWidth().height(h.dp)) {
@@ -120,7 +126,8 @@ private fun Hero(items: List<Media>, player: PlayController, open: (Media) -> Un
                 Text(m.overview, color = Color(0xFFD5DAE4), fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp)
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    MambaButton("Ver ahora", Icons.Filled.PlayArrow, primary = true) { if (m.isMovie) player.playMovie(m) else open(m) }
+                    MambaButton("Ver ahora", Icons.Filled.PlayArrow, primary = true, modifier = Modifier.focusRequester(firstFocus)) { if (m.isMovie) player.playMovie(m) else open(m) }
+                    if (tv && items.size > 1) MambaButton("Siguiente", Icons.Filled.SkipNext) { idx = (idx + 1) % items.size }
                     MambaButton("Detalles", Icons.Filled.Info) { open(m) }
                     val inList = Store.inList(m)
                     MambaButton(if (inList) "En mi lista" else "Mi lista", if (inList) Icons.Filled.Check else Icons.Filled.Add) { Store.toggleList(m) }

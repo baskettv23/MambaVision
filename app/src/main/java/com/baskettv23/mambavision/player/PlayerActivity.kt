@@ -75,6 +75,8 @@ class PlayerActivity : ComponentActivity() {
         isTorrent = torrent
         torrentToken = intent.getLongExtra("torrentToken", 0L)
         setContentView(root)
+        view.isFocusable = true
+        view.requestFocus()
 
         val headers = runCatching {
             val o = org.json.JSONObject(intent.getStringExtra("headers") ?: "")
@@ -113,6 +115,31 @@ class PlayerActivity : ComponentActivity() {
     companion object {
         /** Lo pone PlayController para pasar al siguiente episodio. */
         var onEnded: ((String) -> Unit)? = null
+    }
+
+    /** Control remoto: ◀ ▶ saltan, OK pausa/muestra controles, botones multimedia. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val p = player
+        if (p != null && event.action == android.view.KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_MEDIA_PLAY, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    p.playWhenReady = !p.playWhenReady; view.showController(); return true
+                }
+                android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { p.seekForward(); view.showController(); return true }
+                android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> { p.seekBack(); view.showController(); return true }
+            }
+            if (!view.isControllerFullyVisible) {
+                when (event.keyCode) {
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { p.seekBack(); view.showController(); return true }
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { p.seekForward(); view.showController(); return true }
+                    android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> {
+                        p.playWhenReady = !p.playWhenReady; view.showController(); return true
+                    }
+                    android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> { view.showController(); return true }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun save() {

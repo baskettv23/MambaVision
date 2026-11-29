@@ -12,6 +12,7 @@
         android:label="MambaVision"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
+        android:banner="@drawable/tv_banner"
         android:theme="@style/AppTheme"
         android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security_config"

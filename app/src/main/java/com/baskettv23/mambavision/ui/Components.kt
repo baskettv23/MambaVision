@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -30,14 +31,23 @@ import coil.compose.AsyncImage
 import com.baskettv23.mambavision.core.WatchEntry
 import com.baskettv23.mambavision.data.Media
 
+/** ¿Es un televisor (Google TV / Android TV)? */
+@Composable
+fun isTv(): Boolean {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    return remember { ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) }
+}
+
 /** Clic + borde dorado cuando tiene el foco (control remoto). */
 @Composable
 fun Modifier.focusClick(shape: RoundedCornerShape = RoundedCornerShape(10.dp), onClick: () -> Unit): Modifier {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.06f else 1f, label = "focus")
     return this
+        .graphicsLayer { scaleX = scale; scaleY = scale }
         .clip(shape)
-        .then(if (focused) Modifier.border(2.dp, C.gold, shape) else Modifier)
+        .then(if (focused) Modifier.border(3.dp, C.gold, shape) else Modifier)
         .clickable(interactionSource = src, indication = LocalIndication.current, onClick = onClick)
 }
 
@@ -128,10 +138,10 @@ fun ContinueRow(items: List<WatchEntry>, onPlay: (WatchEntry) -> Unit) {
 }
 
 @Composable
-fun MambaButton(text: String, icon: ImageVector?, primary: Boolean = false, onClick: () -> Unit) {
+fun MambaButton(text: String, icon: ImageVector?, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(if (primary) 50 else 12)
     Row(
-        Modifier.height(48.dp)
+        modifier.height(48.dp)
             .then(if (primary) Modifier.background(Color.White, shape) else Modifier.background(C.surface, shape).border(1.dp, C.line, shape))
             .focusClick(RoundedCornerShape(if (primary) 24.dp else 12.dp), onClick)
             .padding(horizontal = 22.dp),

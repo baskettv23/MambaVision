@@ -202,7 +202,7 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
                     LazyColumn(Modifier.heightIn(max = 300.dp)) {
                         items(choices) { p ->
                             Text(p.name, color = C.text, fontSize = 15.sp,
-                                modifier = Modifier.fillMaxWidth().clickable { pick(p) }.padding(vertical = 12.dp))
+                                modifier = Modifier.fillMaxWidth().focusClick { pick(p) }.padding(vertical = 12.dp, horizontal = 6.dp))
                             HorizontalDivider(color = C.line)
                         }
                     }
