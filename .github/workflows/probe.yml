@@ -24,7 +24,6 @@ jobs:
           open(p,'w').write(s)
           PY
           grep -n -A4 "TorrentService" app/src/main/AndroidManifest.xml
-          sed -i 's/SessionManager().also/SessionManager(true).also/' app/src/main/java/com/baskettv23/mambavision/torrent/TorrentEngine.kt
           gradle assembleRelease --no-daemon -q
       - name: magnet script
         run: |
@@ -46,9 +45,6 @@ jobs:
           print('magnet:?xt=urn:btih:' + hashlib.sha1(d[i:end(d, i)]).hexdigest() + '&dn=ubuntu&tr=https%3A%2F%2Ftorrent.ubuntu.com%2Fannounce')
           PY
           python3 mag.py
-          sudo apt-get install -y -qq aria2 > /dev/null
-          M=$(python3 mag.py)
-          timeout 60 aria2c --seed-time=0 --summary-interval=10 --bt-stop-timeout=60 -d /tmp/ar "$M" 2>&1 | grep -E "CN:|SEED|peer|NOTICE|ERROR" | head -12 || true
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -62,9 +58,9 @@ jobs:
             adb shell am start -n com.baskettv23.mambavision/.ui.MainActivity ; sleep 5
             python3 mag.py > mag.txt
             cat mag.txt
-            adb shell am startservice -n com.baskettv23.mambavision/.torrent.TorrentService -a mambavision.torrent.START --es magnet "$(cat mag.txt)" --el token 7 ; for i in $(seq 1 30); do sleep 4; echo "t=$i $(curl -s -m 3 http://127.0.0.1:48765/status | python3 -c "import json,sys;d=json.load(sys.stdin);d.pop(\"log\",None);print(d)" 2>/dev/null)"; adb shell pidof com.baskettv23.mambavision:torrent > /dev/null || echo "TORRENT PROCESS DEAD"; done
+            adb shell am startservice -n com.baskettv23.mambavision/.torrent.TorrentService -a mambavision.torrent.START --es magnet "$(cat mag.txt)" --el token 7 ; for i in $(seq 1 60); do sleep 4; echo "t=$i $(curl -s -m 3 http://127.0.0.1:48765/status | python3 -c "import json,sys;d=json.load(sys.stdin);d.pop(\"log\",None);print(d)" 2>/dev/null)"; adb shell pidof com.baskettv23.mambavision:torrent > /dev/null || echo "TORRENT PROCESS DEAD"; done
             curl -s -m 60 -r 0-2999999 -o part.bin -w "video http %{http_code} bytes %{size_download}\n" http://127.0.0.1:48765/video/1.iso || true
             curl -s -m 60 -r 2000000000-2001000000 -o part2.bin -w "seek http %{http_code} bytes %{size_download}\n" http://127.0.0.1:48765/video/1.iso || true
             sleep 5; echo "after: $(curl -s -m 3 http://127.0.0.1:48765/status)"; adb shell pidof com.baskettv23.mambavision:torrent || echo "TORRENT PROCESS DEAD"
-            echo "===== LOGCAT ====="; adb logcat -d | grep -iE "MVT|mambavision|libtorrent|torrent4j|FATAL|DEBUG  |AndroidRuntime|tombstone|backtrace|#[0-9][0-9] pc|lowmemory|lmkd" | tail -120
+            echo "===== LOGCAT ====="; adb logcat -d | grep -iE "MVT|mambavision|torrent|FATAL|DEBUG  |AndroidRuntime|tombstone|backtrace|#[0-9][0-9] pc|lowmemory|Killing|am_kill|Process.*died|signal" | tail -120
             echo "===== CRASH FILE ====="; adb shell run-as com.baskettv23.mambavision cat files/crash_torrent.txt || true
