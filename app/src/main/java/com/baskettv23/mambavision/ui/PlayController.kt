@@ -112,7 +112,15 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
         val entry = if (e.finished) e.copy(position = 0) else e
         Store.upsert(entry.copy(updated = System.currentTimeMillis()))
         val name = if (entry.media.isMovie) entry.media.title else "${entry.media.title} · ${entry.label} ${entry.epTitle}"
-        if (entry.url.startsWith("magnet:")) {
+        if (entry.url.startsWith("magnet:") && com.baskettv23.mambavision.data.Debrid.active) {
+            val d = com.baskettv23.mambavision.data.Debrid
+            busy = "Enviando a ${d.label()}…"
+            torrentJob = scope.launch {
+                runCatching { d.resolve(entry.url) { s -> busy = s } }
+                    .onSuccess { link -> busy = null; launchPlayer(link, "", name, entry.key, false) }
+                    .onFailure { if (it !is kotlinx.coroutines.CancellationException) { busy = null; torrentError = "${d.label()}: ${it.message}" } }
+            }
+        } else if (entry.url.startsWith("magnet:")) {
             busy = "Iniciando motor de torrents…"
             val tok = System.currentTimeMillis()
             torrentToken = tok
@@ -161,6 +169,7 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
 
     fun cancelTorrent() {
         torrentJob?.cancel(); torrentJob = null; busy = null
+        if (com.baskettv23.mambavision.data.Debrid.active) return
         TorrentService.stop(ctx, torrentToken)
     }
 

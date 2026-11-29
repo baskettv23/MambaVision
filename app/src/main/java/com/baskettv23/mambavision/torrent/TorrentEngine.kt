@@ -120,7 +120,7 @@ object TorrentEngine {
 
     private suspend fun prepare(ctx: Context, magnetUri: String, tok: Long) {
         val wanted = Regex("[?&]mvidx=(\\d+)").find(magnetUri)?.groupValues?.get(1)?.toIntOrNull()
-        val clean = magnetUri.replace(Regex("&mvidx=\\d+"), "")
+        val clean = magnetUri.replace(Regex("&mv(idx|name)=[^&]*"), "")
         val base = File(ctx.externalCacheDir ?: ctx.cacheDir, "torrents").apply { mkdirs() }
         base.listFiles()?.forEach { runCatching { it.deleteRecursively() } }
         val s = session()

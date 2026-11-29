@@ -47,6 +47,8 @@ fun SettingsScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
+    var checkingDebrid by remember { mutableStateOf(false) }
+    var debridResult by remember { mutableStateOf<String?>(null) }
     var cacheMb by remember { mutableStateOf(0.0) }
     var update by remember { mutableStateOf<Updater.Release?>(null) }
     var progress by remember { mutableStateOf<Int?>(null) }
@@ -99,6 +101,34 @@ fun SettingsScreen() {
                     Spacer(Modifier.height(10.dp))
                     if (saving) CircularProgressIndicator(color = C.gold, modifier = Modifier.size(32.dp))
                     else MambaButton("Guardar y verificar", Icons.Filled.Save, primary = true) { saveAndVerify() }
+                }
+                Spacer(Modifier.height(16.dp))
+                Panel("REAL-DEBRID Y TORBOX", Icons.Outlined.Bolt) {
+                    Text("Convierten los torrents en enlaces directos: abren rápido y puedes saltar a cualquier parte.", color = C.muted, fontSize = 12.sp)
+                    Field("API key de Real-Debrid", Store.rdKey, password = true) { Store.rdKey = it }
+                    TextButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://real-debrid.com/apitoken"))) }) { Text("Sacar key en real-debrid.com/apitoken", color = C.gold) }
+                    Field("API key de TorBox", Store.tbKey, password = true) { Store.tbKey = it }
+                    TextButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://torbox.app/settings"))) }) { Text("Sacar key en torbox.app/settings", color = C.gold) }
+                    Label("Usar para los torrents")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("auto" to "Auto", "rd" to "Real-Debrid", "tb" to "TorBox", "off" to "Motor propio").forEach { (k, n) ->
+                            Chip(n, Store.debrid == k) { Store.debrid = k; save() }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    if (checkingDebrid) CircularProgressIndicator(color = C.gold, modifier = Modifier.size(28.dp))
+                    else MambaButton("Guardar y probar", Icons.Filled.Save) {
+                        save(); checkingDebrid = true
+                        scope.launch {
+                            val out = buildList {
+                                if (Store.rdKey.isNotBlank()) add("Real-Debrid: " + runCatching { com.baskettv23.mambavision.data.Debrid.check("rd") }.getOrElse { "❌ ${it.message}" })
+                                if (Store.tbKey.isNotBlank()) add("TorBox: " + runCatching { com.baskettv23.mambavision.data.Debrid.check("tb") }.getOrElse { "❌ ${it.message}" })
+                            }
+                            checkingDebrid = false
+                            debridResult = out.ifEmpty { listOf("Pega al menos una API key") }.joinToString("\n")
+                        }
+                    }
+                    debridResult?.let { Text(it, color = C.text, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
                 }
                 Spacer(Modifier.height(16.dp))
                 Panel("COLORES", Icons.Outlined.Palette) {

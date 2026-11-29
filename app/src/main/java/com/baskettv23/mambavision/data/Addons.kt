@@ -216,7 +216,7 @@ object Addons {
                 if (!Store.torrents) return@mapNotNull null
                 val sources = o.optJSONArray("sources")?.let { s -> (0 until s.length()).map { s.optString(it) } } ?: emptyList()
                 val idx = if (o.has("fileIdx") && !o.isNull("fileIdx")) o.optInt("fileIdx") else null
-                return@mapNotNull Playable("🧲 ${a.name}: ${label.ifBlank { "Torrent" }}", Magnet.build(hash, label, sources, idx))
+                return@mapNotNull Playable("🧲 ${a.name}: ${label.ifBlank { "Torrent" }}", Magnet.build(hash, label, sources, idx, o.optJSONObject("behaviorHints")?.optString("filename")))
             }
             val headers = o.optJSONObject("behaviorHints")?.optJSONObject("proxyHeaders")?.optJSONObject("request")
             Playable("${a.name}: ${label.ifBlank { "Enlace" }}", url, headers?.toString() ?: "")
