@@ -27,7 +27,7 @@ jobs:
           gradle assembleRelease --no-daemon -q
       - name: local seeder
         run: |
-          pip install -q libtorrent==2.0.11 || pip install -q libtorrent
+          sudo apt-get update -qq && sudo apt-get install -y -qq python3-libtorrent > /dev/null
           mkdir -p /tmp/seed && head -c 300000000 /dev/urandom > /tmp/seed/test.mkv
           cat > seed.py <<'PY'
           import libtorrent as lt, time, sys
@@ -43,7 +43,7 @@ jobs:
               for h in s.get_torrents():
                   st = h.status(); print('seed peers', st.num_peers, 'up', st.upload_rate, flush=True)
           PY
-          nohup python3 seed.py > seed.log 2>&1 &
+          nohup /usr/bin/python3 seed.py > seed.log 2>&1 &
           sleep 15; cat mag.txt; echo; cat seed.log
       - uses: reactivecircus/android-emulator-runner@v2
         with:
