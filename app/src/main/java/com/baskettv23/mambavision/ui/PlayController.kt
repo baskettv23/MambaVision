@@ -132,7 +132,8 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
                         if ((seen && st == null && misses > 4) || misses > 40) {
                             busy = null
                             val crash = Crash.take(ctx, "torrent")
-                            torrentError = "El motor de torrents se cerró." + (crash?.let { "\n\n" + it.take(1500) } ?: "")
+                            torrentError = "El motor de torrents se cerró." + (crash?.let { "\n\n" + it.take(1500) } ?: "") +
+                                (Crash.exitReason(ctx)?.let { "\n\n$it" } ?: "")
                             return@launch
                         }
                         continue
