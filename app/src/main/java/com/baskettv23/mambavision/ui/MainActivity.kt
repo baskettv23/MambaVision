@@ -134,6 +134,7 @@ private val TvScrollSpec = object : androidx.compose.foundation.gestures.BringIn
  * En la TV todo se veía muy grande y pegado a los bordes:
  * achica la interfaz (caben más pósters) y deja margen para el "overscan" del televisor.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TvFit(content: @Composable () -> Unit) {
     if (!isTv()) { content(); return }
