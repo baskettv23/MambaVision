@@ -25,26 +25,26 @@ jobs:
           PY
           grep -n -A4 "TorrentService" app/src/main/AndroidManifest.xml
           gradle assembleRelease --no-daemon -q
-      - name: magnet script
+      - name: local seeder
         run: |
-          cat > mag.py <<'PY'
-          import urllib.request, re, hashlib
-          u = 'https://releases.ubuntu.com/24.04/'
-          h = urllib.request.urlopen(u).read().decode()
-          t = sorted(set(re.findall(r'href="([^"]+desktop-amd64\.iso\.torrent)"', h)))[-1]
-          d = urllib.request.urlopen(u + t).read()
-          i = d.index(b'4:info') + 6
-          def end(b, i):
-              c = b[i:i+1]
-              if c == b'i': return b.index(b'e', i) + 1
-              if c in (b'l', b'd'):
-                  i += 1
-                  while b[i:i+1] != b'e': i = end(b, i)
-                  return i + 1
-              n = b.index(b':', i); return n + 1 + int(b[i:n])
-          print('magnet:?xt=urn:btih:' + hashlib.sha1(d[i:end(d, i)]).hexdigest() + '&dn=ubuntu&tr=https%3A%2F%2Ftorrent.ubuntu.com%2Fannounce')
+          pip install -q libtorrent==2.0.11 || pip install -q libtorrent
+          mkdir -p /tmp/seed && head -c 300000000 /dev/urandom > /tmp/seed/test.mkv
+          cat > seed.py <<'PY'
+          import libtorrent as lt, time, sys
+          fs = lt.file_storage(); lt.add_files(fs, '/tmp/seed/test.mkv')
+          t = lt.create_torrent(fs, 1024*1024); lt.set_piece_hashes(t, '/tmp/seed')
+          ti = lt.torrent_info(t.generate())
+          s = lt.session({'listen_interfaces': '0.0.0.0:6999', 'enable_dht': False, 'enable_lsd': False})
+          s.add_torrent({'ti': ti, 'save_path': '/tmp/seed', 'flags': lt.torrent_flags.seed_mode})
+          open('mag.txt','w').write('magnet:?xt=urn:btih:%s&dn=test.mkv&x.pe=10.0.2.2:6999' % ti.info_hashes().v1)
+          sys.stdout.flush()
+          while True:
+              time.sleep(10)
+              for h in s.get_torrents():
+                  st = h.status(); print('seed peers', st.num_peers, 'up', st.upload_rate, flush=True)
           PY
-          python3 mag.py
+          nohup python3 seed.py > seed.log 2>&1 &
+          sleep 15; cat mag.txt; echo; cat seed.log
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -56,11 +56,12 @@ jobs:
             adb logcat -c
             adb forward tcp:48765 tcp:48765
             adb shell am start -n com.baskettv23.mambavision/.ui.MainActivity ; sleep 5
-            python3 mag.py > mag.txt
             cat mag.txt
-            adb shell am startservice -n com.baskettv23.mambavision/.torrent.TorrentService -a mambavision.torrent.START --es magnet "$(cat mag.txt)" --el token 7 ; for i in $(seq 1 60); do sleep 4; echo "t=$i $(curl -s -m 3 http://127.0.0.1:48765/status | python3 -c "import json,sys;d=json.load(sys.stdin);d.pop(\"log\",None);print(d)" 2>/dev/null)"; adb shell pidof com.baskettv23.mambavision:torrent > /dev/null || echo "TORRENT PROCESS DEAD"; done
-            curl -s -m 60 -r 0-2999999 -o part.bin -w "video http %{http_code} bytes %{size_download}\n" http://127.0.0.1:48765/video/1.iso || true
-            curl -s -m 60 -r 2000000000-2001000000 -o part2.bin -w "seek http %{http_code} bytes %{size_download}\n" http://127.0.0.1:48765/video/1.iso || true
+            adb shell am startservice -n com.baskettv23.mambavision/.torrent.TorrentService -a mambavision.torrent.START --es magnet "$(cat mag.txt)" --el token 7 ; for i in $(seq 1 25); do sleep 4; echo "t=$i $(curl -s -m 3 http://127.0.0.1:48765/status | python3 -c "import json,sys;d=json.load(sys.stdin);d.pop(\"log\",None);print(d)" 2>/dev/null)"; adb shell pidof com.baskettv23.mambavision:torrent > /dev/null || echo "TORRENT PROCESS DEAD"; done
+            curl -s -m 60 -r 0-2999999 -o part.bin -w "video http %{http_code} bytes %{size_download}\n" http://127.0.0.1:48765/video/1.mkv || true
+            curl -s -m 60 -r 200000000-201000000 -o part2.bin -w "seek http %{http_code} bytes %{size_download}\n" http://127.0.0.1:48765/video/1.mkv || true
+            for k in 1 2 3 4 5 6; do curl -s -m 30 -r $((k*40000000))-$((k*40000000+5000000)) -o /dev/null -w "range$k %{http_code} %{size_download}\n" http://127.0.0.1:48765/video/1.mkv; adb shell pidof com.baskettv23.mambavision:torrent > /dev/null || echo "TORRENT PROCESS DEAD at $k"; done
+            tail -3 seed.log
             sleep 5; echo "after: $(curl -s -m 3 http://127.0.0.1:48765/status)"; adb shell pidof com.baskettv23.mambavision:torrent || echo "TORRENT PROCESS DEAD"
             echo "===== LOGCAT ====="; adb logcat -d | grep -iE "MVT|mambavision|torrent|FATAL|DEBUG  |AndroidRuntime|tombstone|backtrace|#[0-9][0-9] pc|lowmemory|Killing|am_kill|Process.*died|signal" | tail -120
             echo "===== CRASH FILE ====="; adb shell run-as com.baskettv23.mambavision cat files/crash_torrent.txt || true
