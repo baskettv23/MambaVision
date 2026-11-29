@@ -1,0 +1,10 @@
+name: probe
+on: { push: { branches: [probe] } }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for a in libtorrent4j libtorrent4j-android-arm64 libtorrent4j-android-arm libtorrent4j-android-x86_64; do
+            echo "== $a"; curl -s https://repo1.maven.org/maven2/org/libtorrent4j/$a/maven-metadata.xml | grep -E "<latest>|<release>|<version>" | tail -4
+          done
