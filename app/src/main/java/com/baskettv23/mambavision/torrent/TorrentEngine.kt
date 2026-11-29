@@ -81,7 +81,11 @@ object TorrentEngine {
                 override fun types(): IntArray? = null
                 override fun alert(alert: Alert<*>) { runCatching { addLog("${alert.type()}: ${alert.message()}") } }
             })
-            sm.start(); session = sm
+            sm.start()
+            // Android: quita filtros que bloquean a los peers (se veía "blocked peer [ip_filter]")
+            runCatching { sm.swig()?.set_ip_filter(org.libtorrent4j.swig.ip_filter()) }.onFailure { addLog("ip_filter: ${it.message}") }
+            runCatching { sm.swig()?.set_port_filter(org.libtorrent4j.swig.port_filter()) }.onFailure { addLog("port_filter: ${it.message}") }
+            session = sm
         }
     }
 
