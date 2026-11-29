@@ -109,6 +109,28 @@ fun Root(onExit: () -> Unit) {
 const val RAIL_W = 76
 
 /**
+ * Cómo se mueven las filas con el control en la TV.
+ * Antes cada flecha hacía un pequeño scroll en las dos direcciones y la pantalla "temblaba".
+ * Ahora: si el póster ya se ve completo, no se mueve nada; si no, salta de una vez a una
+ * posición fija (como Netflix/Google TV), con una animación suave y sin rebote.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private val TvScrollSpec = object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    @Suppress("OVERRIDE_DEPRECATION")
+    override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> =
+        androidx.compose.animation.core.tween(durationMillis = 260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val margin = containerSize * 0.06f
+        val visible = offset >= margin && offset + size <= containerSize - margin
+        if (visible) return 0f
+        // lleva el elemento a ~12% del inicio (deja ver el anterior)
+        val target = containerSize * 0.12f
+        return if (size > containerSize - target) offset else offset - target
+    }
+}
+
+/**
  * En la TV todo se veía muy grande y pegado a los bordes:
  * achica la interfaz (caben más pósters) y deja margen para el "overscan" del televisor.
  */
@@ -119,6 +141,7 @@ fun TvFit(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().background(C.bg)) {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * 0.72f, d.fontScale),
+            androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides TvScrollSpec,
         ) {
             Box(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 18.dp)) { content() }
         }

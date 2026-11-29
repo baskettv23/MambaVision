@@ -43,7 +43,7 @@ fun isTv(): Boolean {
 fun Modifier.focusClick(shape: RoundedCornerShape = RoundedCornerShape(10.dp), onClick: () -> Unit): Modifier {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
-    val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.06f else 1f, label = "focus")
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.04f else 1f, androidx.compose.animation.core.tween(120), label = "focus")
     return this
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .clip(shape)
