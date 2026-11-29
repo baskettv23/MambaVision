@@ -1,0 +1,94 @@
+package com.baskettv23.mambavision.player
+
+import android.os.Bundle
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.annotation.OptIn
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.baskettv23.mambavision.core.Http
+import com.baskettv23.mambavision.core.Store
+
+@OptIn(UnstableApi::class)
+class PlayerActivity : ComponentActivity() {
+    private var player: ExoPlayer? = null
+    private lateinit var view: PlayerView
+    private var key = ""
+    private var mode = 0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        val url = intent.getStringExtra("url") ?: return finish()
+        val title = intent.getStringExtra("title") ?: ""
+        key = intent.getStringExtra("key") ?: ""
+
+        view = PlayerView(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            setShowNextButton(false); setShowPreviousButton(false)
+            setShowSubtitleButton(true)
+            controllerShowTimeoutMs = 3500
+            setFullscreenButtonClickListener {
+                mode = (mode + 1) % 3
+                this.resizeMode = listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL)[mode]
+                Toast.makeText(context, listOf("Ajustar", "Zoom", "Estirar")[mode], Toast.LENGTH_SHORT).show()
+            }
+        }
+        setContentView(view)
+
+        val http = DefaultHttpDataSource.Factory().setUserAgent(Http.UA).setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(20000).setReadTimeoutMs(30000)
+        val p = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))
+            .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build()
+        player = p
+        view.player = p
+
+        val item = MediaItem.Builder().setUri(url).setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
+        if (url.contains(".m3u8", true)) item.setMimeType(MimeTypes.APPLICATION_M3U8)
+        p.setMediaItem(item.build())
+        val start = Store.entry(key)?.position ?: 0L
+        if (start > 5000) p.seekTo(start - 3000)
+        p.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                Toast.makeText(this@PlayerActivity, "No se pudo reproducir: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
+            }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) { save(); finish() }
+            }
+        })
+        p.playWhenReady = true
+        p.prepare()
+        if (title.isNotBlank()) Toast.makeText(this, title, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun save() {
+        val p = player ?: return
+        if (key.isNotEmpty() && p.duration > 0) Store.progress(key, p.currentPosition, p.duration)
+    }
+
+    override fun onPause() { super.onPause(); save(); player?.pause() }
+
+    override fun onDestroy() {
+        save()
+        player?.release(); player = null
+        super.onDestroy()
+    }
+}
