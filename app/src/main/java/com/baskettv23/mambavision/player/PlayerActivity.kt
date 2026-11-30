@@ -83,21 +83,45 @@ class PlayerActivity : ComponentActivity() {
             o.keys().asSequence().associateWith { o.optString(it) }
         }.getOrDefault(emptyMap())
         val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: Http.UA
-        val http = DefaultHttpDataSource.Factory().setUserAgent(ua).setAllowCrossProtocolRedirects(true)
+        // OkHttp: reutiliza conexiones (abre más rápido que la conexión estándar)
+        val client = Http.client.newBuilder()
+            .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(if (isTorrent) 300L else 30L, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        val http = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(client).setUserAgent(ua)
             .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) })
-            .setConnectTimeoutMs(20000).setReadTimeoutMs(if (isTorrent) 300000 else 30000)
-        val p = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))
+        // Empieza a reproducir con ~1 s de búfer (antes 2.5 s) y se recupera rápido si se corta
+        val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 50_000, 1_000, 2_000)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+        val p = ExoPlayer.Builder(this).setLoadControl(load)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(http))
             .setSeekBackIncrementMs(Store.seekSec * 1000L).setSeekForwardIncrementMs(Store.seekSec * 1000L).build()
         player = p
         view.player = p
 
         val item = MediaItem.Builder().setUri(url).setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
-        if (url.contains(".m3u8", true)) item.setMimeType(MimeTypes.APPLICATION_M3U8)
+        val path = url.substringBefore('?').lowercase()
+        // decirle el tipo evita que ExoPlayer pierda tiempo adivinándolo
+        when {
+            path.endsWith(".m3u8") || url.contains(".m3u8", true) || url.contains("output=m3u8", true) -> item.setMimeType(MimeTypes.APPLICATION_M3U8)
+            path.endsWith(".ts") -> item.setMimeType(MimeTypes.VIDEO_MP2T)
+            path.endsWith(".mpd") -> item.setMimeType(MimeTypes.APPLICATION_MPD)
+        }
         p.setMediaItem(item.build())
         val start = Store.entry(key)?.position ?: 0L
         if (start > 5000) p.seekTo(start - 3000)
         p.addListener(object : Player.Listener {
+            private var retries = 0
             override fun onPlayerError(error: PlaybackException) {
+                val pl = player ?: return
+                // en vivo: si se quedó atrás o se cortó la red, vuelve a conectar solo
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { pl.seekToDefaultPosition(); pl.prepare(); return }
+                if (retries < 2 && error.errorCode in listOf(
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                        PlaybackException.ERROR_CODE_IO_UNSPECIFIED)) { retries++; pl.prepare(); return }
                 Toast.makeText(this@PlayerActivity, "No se pudo reproducir: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
             }
             override fun onPlaybackStateChanged(state: Int) {

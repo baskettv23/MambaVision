@@ -166,7 +166,7 @@ object Addons {
         val errors = java.util.Collections.synchronizedList(mutableListOf<String>())
         val res = jobs.map { (a, id) ->
             async {
-                val r = withTimeoutOrNull(45_000) {
+                val r = withTimeoutOrNull(15_000) {
                     runCatching { fetchStreams(a, stype, id) }.onFailure { errors += "${a.name}: ${it.message ?: it.javaClass.simpleName}" }.getOrNull()
                 }
                 if (r == null && errors.none { it.startsWith(a.name) }) errors += "${a.name}: no contestó a tiempo"

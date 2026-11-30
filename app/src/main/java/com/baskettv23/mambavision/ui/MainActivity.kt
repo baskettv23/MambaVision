@@ -73,6 +73,12 @@ fun Root(onExit: () -> Unit) {
 
     var menuOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { com.baskettv23.mambavision.data.Addons.refreshAll() } }
+    // carga tu Xtream/listas al abrir la app, así "Ver ahora" no tiene que esperar
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (com.baskettv23.mambavision.core.Store.hasSource) runCatching { com.baskettv23.mambavision.data.Source.load() }
+        }
+    }
     var lastCrash by remember { mutableStateOf(com.baskettv23.mambavision.torrent.Crash.take(ctx, "app")) }
     Box(Modifier.fillMaxSize().background(C.bg)) {
         val detail = stack.lastOrNull()
