@@ -316,6 +316,9 @@ create policy log_read on public.credit_log for select to authenticated using (u
 drop policy if exists set_read on public.panel_settings;
 create policy set_read on public.panel_settings for select to authenticated using (true);
 -- Nadie escribe directo en las tablas: todo pasa por las funciones de arriba.
+grant usage on schema public to anon, authenticated;
+grant select on public.panel_users, public.clients, public.client_devices,
+  public.credit_log, public.panel_settings to authenticated;
 
 -- ---------- Permisos de las funciones ----------
 revoke execute on all functions in schema public from public, anon;
