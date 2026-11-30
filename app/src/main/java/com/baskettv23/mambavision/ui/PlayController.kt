@@ -113,14 +113,51 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
         Store.upsert(entry.copy(updated = System.currentTimeMillis()))
         val name = if (entry.media.isMovie) entry.media.title else "${entry.media.title} · ${entry.label} ${entry.epTitle}"
         if (entry.url.startsWith("magnet:") && com.baskettv23.mambavision.data.Debrid.active) {
-            val d = com.baskettv23.mambavision.data.Debrid
-            busy = "Enviando a ${d.label()}…"
-            torrentJob = scope.launch {
-                runCatching { d.resolve(entry.url) { s -> busy = s } }
-                    .onSuccess { link -> busy = null; launchPlayer(link, "", name, entry.key, false) }
-                    .onFailure { if (it !is kotlinx.coroutines.CancellationException) { busy = null; torrentError = "${d.label()}: ${it.message}" } }
-            }
+            current = entry to name
+            startDebrid(entry, name, com.baskettv23.mambavision.data.Debrid.available(), emptyList())
         } else if (entry.url.startsWith("magnet:")) {
+            startEngine(entry, name)
+        } else launchPlayer(entry.url, entry.headers, name, entry.key, false)
+    }
+
+    // ---------- Real-Debrid / TorBox, con cambio automático al otro si falla ----------
+    var retry: Triple<WatchEntry, String, List<String>>? by mutableStateOf(null)   // (entrada, nombre, ya probados)
+    var debridNow by mutableStateOf<String?>(null)
+
+    fun startDebrid(entry: WatchEntry, name: String, queue: List<String>, tried: List<String>) {
+        val d = com.baskettv23.mambavision.data.Debrid
+        val p = queue.firstOrNull() ?: return
+        debridNow = p
+        busy = "Enviando a ${d.name(p)}…"
+        torrentJob?.cancel()
+        torrentJob = scope.launch {
+            runCatching { d.resolveWith(p, entry.url) { s -> busy = s } }
+                .onSuccess { link -> busy = null; debridNow = null; retry = null; launchPlayer(link, "", name, entry.key, false) }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) return@onFailure
+                    val nowTried = tried + p
+                    val rest = queue.drop(1)
+                    if (rest.isNotEmpty()) {
+                        // probar el siguiente solo
+                        Toast.makeText(ctx, "${d.name(p)} falló, probando ${d.name(rest.first())}…", Toast.LENGTH_SHORT).show()
+                        startDebrid(entry, name, rest, nowTried)
+                    } else {
+                        busy = null; debridNow = null
+                        retry = Triple(entry, name, nowTried)
+                        torrentError = nowTried.joinToString("\n") { t -> "${d.name(t)}: ${if (t == p) it.message else "no pudo"}" }
+                    }
+                }
+        }
+    }
+
+    /** Cambiar de servicio mientras carga (si uno está lento). */
+    fun switchDebrid(to: String, entry: WatchEntry, name: String) {
+        torrentJob?.cancel(); startDebrid(entry, name, listOf(to), emptyList())
+    }
+    private var current: Pair<WatchEntry, String>? = null
+
+    private fun startEngine(entry: WatchEntry, name: String) {
+        run {
             busy = "Iniciando motor de torrents…"
             val tok = System.currentTimeMillis()
             torrentToken = tok
@@ -157,7 +194,7 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
                     if (System.currentTimeMillis() - t0 > 300_000) { busy = null; torrentError = "Se tardó demasiado. Prueba otra versión con más seeds."; TorrentService.stop(ctx, tok); return@launch }
                 }
             }
-        } else launchPlayer(entry.url, entry.headers, name, entry.key, false)
+        }
     }
 
     private fun launchPlayer(url: String, headers: String, name: String, key: String, torrent: Boolean, token: Long = 0L) {
@@ -169,7 +206,7 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
 
     fun cancelTorrent() {
         torrentJob?.cancel(); torrentJob = null; busy = null
-        if (com.baskettv23.mambavision.data.Debrid.active) return
+        if (debridNow != null) { debridNow = null; return }
         TorrentService.stop(ctx, torrentToken)
     }
 
@@ -188,6 +225,12 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
         busy?.let {
             AlertDialog(onDismissRequest = {}, containerColor = C.surface,
                 confirmButton = { if (torrentJob?.isActive == true) TextButton({ cancelTorrent() }) { Text("Cancelar", color = C.gold) } },
+                dismissButton = {
+                    val now = debridNow; val cur = current
+                    val other = com.baskettv23.mambavision.data.Debrid.available().firstOrNull { it != now }
+                    if (now != null && other != null && cur != null)
+                        TextButton({ switchDebrid(other, cur.first, cur.second) }) { Text("Usar ${com.baskettv23.mambavision.data.Debrid.name(other)}", color = C.muted) }
+                },
                 title = { Text("Un momento", color = C.text) },
                 text = { Row { CircularProgressIndicator(color = C.gold, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(14.dp)); Text(it, color = C.muted) } })
         }
@@ -224,8 +267,24 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
         torrentError?.let { msg ->
             AlertDialog(onDismissRequest = { torrentError = null }, containerColor = C.surface,
                 title = { Text("No se pudo abrir el torrent", color = C.text) },
-                text = { LazyColumn(Modifier.heightIn(max = 300.dp)) { item { Text(msg, color = C.muted, fontSize = 13.sp) } } },
-                confirmButton = { TextButton({ torrentError = null }) { Text("OK", color = C.gold) } })
+                text = {
+                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                        item { Text(msg, color = C.muted, fontSize = 13.sp) }
+                        val r = retry
+                        if (r != null) item {
+                            Column(Modifier.padding(top = 12.dp)) {
+                                Text("Probar con:", color = C.text, fontSize = 14.sp)
+                                com.baskettv23.mambavision.data.Debrid.available().forEach { p ->
+                                    TextButton({ torrentError = null; current = r.first to r.second; startDebrid(r.first, r.second, listOf(p), emptyList()) }) {
+                                        Text("⚡ ${com.baskettv23.mambavision.data.Debrid.name(p)}", color = C.gold)
+                                    }
+                                }
+                                TextButton({ torrentError = null; retry = null; startEngine(r.first, r.second) }) { Text("🧲 Motor propio", color = C.gold) }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton({ torrentError = null; retry = null }) { Text("Cerrar", color = C.muted) } })
         }
         if (noSource) {
             AlertDialog(onDismissRequest = { noSource = false }, containerColor = C.surface,

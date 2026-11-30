@@ -70,7 +70,18 @@ object Debrid {
     }
 
     /** Convierte el magnet en enlace directo. */
-    suspend fun resolve(magnet: String, onStatus: (String) -> Unit): String = when (provider()) {
+    /** Servicios con key puesta, el preferido primero. */
+    fun available(): List<String> {
+        val all = listOfNotNull("rd".takeIf { Store.rdKey.isNotBlank() }, "tb".takeIf { Store.tbKey.isNotBlank() })
+        val first = provider()
+        return if (first != null) listOf(first) + (all - first) else all
+    }
+
+    fun name(p: String) = if (p == "rd") "Real-Debrid" else "TorBox"
+
+    suspend fun resolve(magnet: String, onStatus: (String) -> Unit): String = resolveWith(provider() ?: "", magnet, onStatus)
+
+    suspend fun resolveWith(p: String, magnet: String, onStatus: (String) -> Unit): String = when (p) {
         "rd" -> realDebrid(magnet, onStatus)
         "tb" -> torBox(magnet, onStatus)
         else -> throw IllegalStateException("Configura Real-Debrid o TorBox en Ajustes")
