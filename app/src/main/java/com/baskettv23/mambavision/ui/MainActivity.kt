@@ -44,6 +44,7 @@ enum class Tab(val title: String, val icon: ImageVector) {
     Movies("Películas", Icons.Outlined.Movie),
     Series("Series", Icons.Outlined.Tv),
     Search("Buscar", Icons.Outlined.Search),
+    Lists("Listas", Icons.Outlined.PlaylistPlay),
     Addons("Add-ons", Icons.Outlined.Extension),
     Profile("Perfil", Icons.Outlined.Person),
     Settings("Ajustes", Icons.Outlined.Settings),
@@ -84,6 +85,7 @@ fun Root(onExit: () -> Unit) {
                     Tab.Movies -> BrowseScreen("movie", open)
                     Tab.Series -> BrowseScreen("tv", open)
                     Tab.Search -> SearchScreen(open)
+                    Tab.Lists -> ListsScreen(player)
                     Tab.Addons -> AddonsScreen(open)
                     Tab.Profile -> ProfileScreen { tab = Tab.Settings }
                     Tab.Settings -> SettingsScreen()

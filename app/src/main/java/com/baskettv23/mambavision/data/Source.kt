@@ -19,16 +19,15 @@ data class Playable(val name: String, val url: String, val headers: String = "")
  */
 object Source {
     private class XtItem(val id: Int, val name: String, val norm: String, val tmdb: Int?, val ext: String, val year: String)
-    private class M3uItem(val name: String, val norm: String, val group: String, val url: String)
 
     private val lock = Mutex()
     private var loadedFor = ""
     private var xtVod: List<XtItem> = emptyList()
     private var xtSeries: List<XtItem> = emptyList()
-    private var m3u: List<M3uItem> = emptyList()
+    private var m3u: List<M3uEntry> = emptyList()
 
-    val movieCount get() = if (Store.sourceType == "m3u") m3u.count { !isEpisode(it.name) } else xtVod.size
-    val seriesCount get() = if (Store.sourceType == "m3u") m3u.count { isEpisode(it.name) } else xtSeries.size
+    val movieCount get() = xtVod.size + m3u.count { !isEpisode(it.name) }
+    val seriesCount get() = xtSeries.size + m3u.count { isEpisode(it.name) }
 
     private val epRx = Regex("""[Ss](\d{1,2})\s*[EeXx](\d{1,3})""")
     private val yearRx = Regex("""\b(19|20)\d{2}\b""")
@@ -55,20 +54,26 @@ object Source {
         return "${host()}/player_api.php?username=$u&password=$p&action=$action$extra"
     }
 
-    private fun signature() = if (Store.sourceType == "m3u") "m3u|${Store.m3uUrl}" else "xt|${Store.xtHost}|${Store.xtUser}|${Store.xtPass}"
+    private fun signature() = (if (Store.xtreamOn) "xt|${Store.xtHost}|${Store.xtUser}|${Store.xtPass}" else "") + "|m3u|" + Store.m3uUrls().joinToString(",")
 
     /** Carga (o recarga) el índice de la fuente. Devuelve un resumen. */
     suspend fun load(force: Boolean = false): String = lock.withLock {
-        if (!Store.hasSource) throw IllegalStateException("Configura tu fuente en Perfil")
+        if (!Store.hasSource) throw IllegalStateException("Configura tu fuente en Ajustes o añade una lista en Listas")
         if (!force && loadedFor == signature()) return@withLock summary()
         withContext(Dispatchers.IO) {
-            if (Store.sourceType == "m3u") loadM3u() else loadXtream()
+            var err: Throwable? = null
+            if (Store.xtreamOn) runCatching { loadXtream() }.onFailure { err = it; xtVod = emptyList(); xtSeries = emptyList() }
+            else { xtVod = emptyList(); xtSeries = emptyList() }
+            val all = ArrayList<M3uEntry>()
+            Store.m3uUrls().forEach { u -> runCatching { M3u.load(u, force) }.onSuccess { all += it }.onFailure { if (err == null) err = it } }
+            m3u = all
+            if (xtVod.isEmpty() && xtSeries.isEmpty() && m3u.isEmpty()) err?.let { throw it }
         }
         loadedFor = signature()
         summary()
     }
 
-    private fun summary() = "$movieCount películas · $seriesCount ${if (Store.sourceType == "m3u") "episodios" else "series"}"
+    private fun summary() = "$movieCount películas · $seriesCount series/episodios" + if (Store.m3uUrls().isNotEmpty()) " · ${Store.m3uUrls().size} lista(s)" else ""
 
     private suspend fun loadXtream() {
         val auth = Http.obj(api("").removeSuffix("&action="))
@@ -88,27 +93,6 @@ object Source {
             }
         xtVod = parse(Http.arr(api("get_vod_streams")), "stream_id")
         xtSeries = parse(Http.arr(api("get_series")), "series_id")
-    }
-
-    private suspend fun loadM3u() {
-        val text = Http.text(Store.m3uUrl.trim())
-        val out = ArrayList<M3uItem>()
-        var name = ""; var group = ""
-        text.lineSequence().forEach { raw ->
-            val line = raw.trim()
-            when {
-                line.startsWith("#EXTINF", true) -> {
-                    name = line.substringAfterLast(",").trim()
-                    if (name.isBlank()) name = Regex("""tvg-name="([^"]*)"""").find(line)?.groupValues?.get(1) ?: ""
-                    group = Regex("""group-title="([^"]*)"""").find(line)?.groupValues?.get(1) ?: ""
-                }
-                line.isNotEmpty() && !line.startsWith("#") && name.isNotEmpty() -> {
-                    out += M3uItem(name, norm(epRx.replace(name, " ")), group, line)
-                    name = ""
-                }
-            }
-        }
-        m3u = out
     }
 
     private fun titles(m: Media) = listOf(m.title, m.originalTitle).filter { it.isNotBlank() }.map { norm(it) }.distinct()
@@ -144,13 +128,12 @@ object Source {
     suspend fun findMovie(m: Media): List<Playable> {
         load()
         val wanted = titles(m)
-        val res = if (Store.sourceType == "m3u") {
-            m3u.filter { !isEpisode(it.name) }
-                .map { it to score(it.norm, wanted) }
-                .filter { (x, s) -> s > 0 && yearOk(yearRx.find(x.name)?.value ?: "", m.year) }
-                .sortedByDescending { it.second }
-                .map { Playable(it.first.name, it.first.url) }
-        } else {
+        val fromM3u = m3u.filter { !isEpisode(it.name) }
+            .map { it to score(it.norm, wanted) }
+            .filter { (x, s) -> s > 0 && yearOk(yearRx.find(x.name)?.value ?: "", m.year) }
+            .sortedByDescending { it.second }
+            .map { Playable(it.first.name, it.first.url, it.first.headers) }
+        val res = fromM3u + if (!Store.xtreamOn) emptyList<Playable>() else {
             val byId = xtVod.filter { it.tmdb == m.id }
             val pool = byId.ifEmpty {
                 xtVod.map { it to score(it.norm, wanted) }
@@ -166,12 +149,11 @@ object Source {
     suspend fun findEpisode(show: Media, season: Int, ep: Int): List<Playable> {
         load()
         val wanted = titles(show)
-        val res = if (Store.sourceType == "m3u") {
-            m3u.filter { item ->
-                val mt = epRx.find(item.name) ?: return@filter false
-                mt.groupValues[1].toInt() == season && mt.groupValues[2].toInt() == ep && score(item.norm, wanted) > 0
-            }.map { Playable(it.name, it.url) }
-        } else {
+        val fromM3u = m3u.filter { item ->
+            val mt = epRx.find(item.name) ?: return@filter false
+            mt.groupValues[1].toInt() == season && mt.groupValues[2].toInt() == ep && score(item.norm, wanted) > 0
+        }.map { Playable(it.name, it.url, it.headers) }
+        val res = fromM3u + if (!Store.xtreamOn) emptyList<Playable>() else {
             val shows = xtSeries.filter { it.tmdb == show.id }.ifEmpty {
                 xtSeries.map { it to score(it.norm, wanted) }.filter { it.second > 0 }
                     .sortedByDescending { it.second }.map { it.first }

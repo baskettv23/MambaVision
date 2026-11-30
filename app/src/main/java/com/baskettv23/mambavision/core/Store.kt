@@ -42,6 +42,9 @@ data class WatchEntry(
     }
 }
 
+/** Una lista M3U guardada por el usuario. */
+data class M3uList(val name: String, val url: String)
+
 object Store {
     private lateinit var sp: SharedPreferences
     lateinit var deviceId: String; private set
@@ -64,6 +67,7 @@ object Store {
 
     val myList = mutableStateListOf<Media>()
     val history = mutableStateListOf<WatchEntry>()
+    val m3uLists = mutableStateListOf<M3uList>()
     val addons = mutableStateListOf<Addon>()
 
     val qualities = listOf("Auto", "4K", "1080p", "720p")
@@ -98,6 +102,10 @@ object Store {
             val a = JSONArray(sp.getString("addons", "[]"))
             for (i in 0 until a.length()) addons += Addon.from(a.getJSONObject(i))
         }
+        runCatching {
+            val a = JSONArray(sp.getString("m3uLists", "[]"))
+            for (i in 0 until a.length()) a.getJSONObject(i).let { m3uLists += M3uList(it.optString("name"), it.optString("url")) }
+        }
         val raw = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "mamba"
         val h = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
             .joinToString("") { "%02X".format(it) }
@@ -105,7 +113,19 @@ object Store {
     }
 
     /** Xtream o M3U configurado. */
-    val hasSource get() = if (sourceType == "m3u") m3uUrl.isNotBlank() else xtHost.isNotBlank() && xtUser.isNotBlank()
+    val xtreamOn get() = sourceType == "xtream" && xtHost.isNotBlank() && xtUser.isNotBlank()
+
+    /** Todas las listas M3U: las de la pestaña Listas + la principal de Ajustes. */
+    fun m3uUrls(): List<String> = (m3uLists.map { it.url } + listOfNotNull(m3uUrl.trim().takeIf { sourceType == "m3u" && it.isNotBlank() })).distinct()
+
+    val hasSource get() = xtreamOn || m3uUrls().isNotEmpty()
+
+    fun addM3u(l: M3uList) { m3uLists.removeAll { it.url == l.url }; m3uLists.add(l); saveM3u() }
+    fun removeM3u(l: M3uList) { m3uLists.removeAll { it.url == l.url }; saveM3u() }
+    private fun saveM3u() {
+        val a = JSONArray(); m3uLists.forEach { a.put(JSONObject().put("name", it.name).put("url", it.url)) }
+        sp.edit().putString("m3uLists", a.toString()).apply()
+    }
     val hasStreamAddons get() = addons.any { it.hasStreams }
 
     fun addAddon(a: Addon) {
@@ -146,7 +166,7 @@ object Store {
     // ---------- Pasar todo al TV ----------
     fun exportAll(): JSONObject = JSONObject()
         .put("tmdb", tmdbKey).put("srcType", sourceType).put("xtHost", xtHost).put("xtUser", xtUser).put("xtPass", xtPass)
-        .put("m3u", m3uUrl).put("quality", quality).put("accent", accent).put("lang", lang).put("seek", seekSec)
+        .put("m3u", m3uUrl).put("m3uLists", JSONArray().also { a -> m3uLists.forEach { a.put(JSONObject().put("name", it.name).put("url", it.url)) } }).put("quality", quality).put("accent", accent).put("lang", lang).put("seek", seekSec)
         .put("autoNext", autoNext).put("torrents", torrents).put("rdKey", rdKey).put("tbKey", tbKey).put("debrid", debrid)
         .put("addons", JSONArray().also { a -> addons.forEach { a.put(it.toJson()) } })
         .put("myList", JSONArray().also { a -> myList.forEach { a.put(it.toJson()) } })
@@ -165,6 +185,13 @@ object Store {
         if (o.has("seek")) seekSec = o.optInt("seek", seekSec)
         if (o.has("autoNext")) autoNext = o.optBoolean("autoNext", autoNext)
         if (o.has("torrents")) torrents = o.optBoolean("torrents", torrents)
+        o.optJSONArray("m3uLists")?.let { a ->
+            for (i in 0 until a.length()) a.optJSONObject(i)?.let { l -> if (l.optString("url").isNotBlank()) addM3u(M3uList(l.optString("name").ifBlank { "Lista" }, l.optString("url"))) }
+            done += "listas M3U"
+        }
+        o.optString("m3uUrls").lines().map { it.trim() }.filter { it.startsWith("http") }.forEachIndexed { i, u ->
+            addM3u(M3uList("Lista ${m3uLists.size + 1}", u)); if (i == 0) done += "listas M3U"
+        }
         o.optJSONArray("addons")?.let { a ->
             for (i in 0 until a.length()) runCatching { val ad = Addon.from(a.getJSONObject(i)); addons.removeAll { it.url == ad.url }; addons.add(ad) }
             saveAddons(); done += "addons"

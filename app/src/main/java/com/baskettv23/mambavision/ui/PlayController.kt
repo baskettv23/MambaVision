@@ -64,6 +64,10 @@ class PlayController(private val ctx: Context, private val scope: CoroutineScope
 
     fun resume(e: WatchEntry) = start(e)
 
+    /** Reproduce directo un elemento de una lista M3U (canal, película…). */
+    fun playDirect(name: String, url: String, headers: String) =
+        launchPlayer(url, headers, name, "m3u:" + url.hashCode(), false)
+
     init { PlayerActivity.onEnded = { key -> Store.entry(key)?.let { playNext(it) } } }
 
     /** Siguiente episodio; si no existe, primer episodio de la próxima temporada. */

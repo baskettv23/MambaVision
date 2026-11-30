@@ -99,7 +99,8 @@ fun SettingsScreen() {
                         Field("Usuario", Store.xtUser) { Store.xtUser = it }
                         Field("Contraseña", Store.xtPass, password = true) { Store.xtPass = it }
                     } else {
-                        Field("URL de la lista M3U (películas/series)", Store.m3uUrl) { Store.m3uUrl = it }
+                        Field("URL de la lista M3U principal", Store.m3uUrl) { Store.m3uUrl = it }
+                        Text("Puedes añadir todas las listas que quieras en la pestaña Listas.", color = C.muted, fontSize = 12.sp)
                     }
                     }
                     Text("Los add-ons .json se manejan en la pestaña Add-ons.", color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
