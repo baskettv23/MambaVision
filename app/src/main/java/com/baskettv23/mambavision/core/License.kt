@@ -20,8 +20,8 @@ import org.json.JSONObject
  * (Supabase → Project Settings → API). Si se quedan vacíos, la app abre sin pedir código.
  */
 object License {
-    const val SUPABASE_URL = ""
-    const val SUPABASE_KEY = ""
+    const val SUPABASE_URL = "https://hshyakowvgmapijfvxis.supabase.co"
+    const val SUPABASE_KEY = "sb_publishable_eqAgqs_9IIrNFnvgNO7mkA_gHerPIxo"
 
     val enabled get() = SUPABASE_URL.isNotBlank() && SUPABASE_KEY.isNotBlank()
 
@@ -76,8 +76,9 @@ object License {
         val req = Request.Builder()
             .url("${SUPABASE_URL.trimEnd('/')}/rest/v1/rpc/$fn")
             .header("apikey", SUPABASE_KEY)
-            .header("Authorization", "Bearer $SUPABASE_KEY")
             .header("User-Agent", Http.UA)
+            // las llaves viejas (anon, empiezan con eyJ) también van como Bearer; las nuevas sb_publishable_ no
+            .apply { if (SUPABASE_KEY.startsWith("eyJ")) header("Authorization", "Bearer $SUPABASE_KEY") }
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
         Http.client.newCall(req).execute().use { r ->
