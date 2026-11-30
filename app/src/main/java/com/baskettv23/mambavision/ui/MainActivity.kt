@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { MambaTheme { TvFit { Root(onExit = { finish() }) } } }
+        setContent { MambaTheme { TvFit { Gate(onExit = { finish() }) } } }
     }
 }
 
@@ -191,6 +191,8 @@ fun SideMenu(tab: Tab, open: Boolean, setOpen: (Boolean) -> Unit, onTab: (Tab) -
         }
         MenuItem(Icons.Outlined.PowerSettingsNew, "Salir", false, expanded, { focusCount += if (it) 1 else -1 }, onExit)
         if (expanded) Text("v${BuildConfig.VERSION_NAME}", color = C.muted, fontSize = 11.sp, modifier = Modifier.padding(start = 14.dp, top = 4.dp))
+        val lic = com.baskettv23.mambavision.core.License.label
+        if (expanded && lic.isNotBlank()) Text(lic, color = C.gold, fontSize = 11.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 14.dp, top = 2.dp))
     }
 }
 

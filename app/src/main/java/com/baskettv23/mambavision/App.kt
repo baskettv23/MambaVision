@@ -7,6 +7,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        com.baskettv23.mambavision.core.License.init(this)
         // guarda cualquier cierre inesperado para enseñarlo al abrir otra vez
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->

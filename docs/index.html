@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080B12">
+<title>MambaVision Panel</title>
+<script>
+/* ==========================================================
+   Pega aquí los datos de tu proyecto Supabase
+   (Project Settings → API → Project URL y anon public key).
+   Si los dejas vacíos, el panel los pide la primera vez.
+   ========================================================== */
+const SUPABASE_URL = "";
+const SUPABASE_KEY = "";
+/* Los vendedores entran con usuario; por dentro se guarda como usuario@este-dominio */
+const LOGIN_DOMAIN = "mambavision.app";
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#080B12;--sf:#111723;--card:#161D2B;--line:#263045;--gold:#E6B33E;--ink:#F2F4F8;--mut:#8E9AB0;--ok:#3CCB6A;--bad:#E5534B;--warn:#F08C2E;--blue:#4C8DFF}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+.hide{display:none!important}
+.wrap{max-width:760px;margin:0 auto;padding:16px 16px 110px;padding-top:max(16px,env(safe-area-inset-top))}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.logo{font-weight:900;letter-spacing:.5px;font-size:20px}.logo b{color:var(--gold)}
+.sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:99px;background:#2a2410;border:1px solid #5a4a1a;color:var(--gold);font-weight:700;white-space:nowrap}
+h1{font-size:26px;line-height:1.15;margin:4px 0 4px}h2{font-size:18px;margin:22px 0 10px}
+.mut{color:var(--mut)}.small{font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(min-width:640px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.stat{cursor:pointer}.stat .n{font-size:30px;font-weight:800;line-height:1.1}.stat .l{color:var(--mut);font-size:13px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{min-height:46px;padding:0 18px;border-radius:14px;border:1px solid var(--line);background:var(--sf);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.gold{background:var(--gold);color:#1a1405;border-color:var(--gold)}
+.btn.red{color:var(--bad);border-color:#5a2a28}.btn.wa{background:#1f7a45;border-color:#1f7a45}
+.btn.full{width:100%}.btn:disabled{opacity:.5}
+.btn:focus-visible,input:focus-visible,select:focus-visible,.chip:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 6px}
+input,select,textarea{width:100%;min-height:48px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--sf);font-size:16px}
+textarea{min-height:70px;resize:vertical}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.chip{flex:none;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--sf);color:var(--mut);font-weight:600;cursor:pointer}
+.chip.on{background:var(--gold);border-color:var(--gold);color:#1a1405}
+.list{display:flex;flex-direction:column;gap:10px}
+.item{display:flex;gap:12px;align-items:center;cursor:pointer}
+.item .t{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tok{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px}
+.badge{flex:none;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;white-space:nowrap}
+.b-ok{background:#14361f;color:var(--ok)}.b-soon{background:#3a2610;color:var(--warn)}.b-exp,.b-off{background:#3a1715;color:var(--bad)}.b-demo{background:#152844;color:var(--blue)}
+.empty{text-align:center;padding:30px 10px;color:var(--mut)}
+nav{position:fixed;left:0;right:0;bottom:0;background:#0d121c;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav .in{display:flex;width:100%;max-width:760px}
+nav button{flex:1;background:none;border:0;color:var(--mut);padding:10px 4px 12px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:600;cursor:pointer}
+nav button.on{color:var(--gold)}nav svg{width:24px;height:24px}
+.sheet-bg{position:fixed;inset:0;background:#000a;z-index:10;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--sf);border:1px solid var(--line);border-radius:22px 22px 0 0;width:100%;max-width:640px;max-height:92vh;overflow:auto;padding:18px 18px max(22px,env(safe-area-inset-bottom))}
+@media(min-width:700px){.sheet-bg{align-items:center}.sheet{border-radius:22px}}
+.sheet h3{margin:0 0 4px;font-size:20px}
+.bigtok{font-size:clamp(22px,7vw,32px);font-weight:800;color:var(--gold);text-align:center;padding:16px;border:1px dashed #5a4a1a;border-radius:16px;margin:12px 0;background:#1a160a}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:14px}.kv b{text-align:right}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222c40;border:1px solid var(--line);padding:12px 18px;border-radius:14px;z-index:20;max-width:90vw;font-weight:600}
+.toast.bad{background:#3a1715;border-color:#6a2a26}
+.center{min-height:80vh;display:flex;flex-direction:column;justify-content:center;max-width:420px;margin:0 auto}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
+.sw input{width:52px;min-height:28px;accent-color:var(--gold)}
+@media(prefers-reduced-motion:no-preference){.sheet{animation:up .2s ease-out}@keyframes up{from{transform:translateY(30px);opacity:0}}}
+</style>
+</head>
+<body>
+
+<!-- Configuración del servidor -->
+<section id="v-setup" class="wrap hide"><div class="center">
+  <div class="logo">MAMBA<b>VISION</b> <span class="mut small">Panel</span></div>
+  <h1>Conecta tu Supabase</h1>
+  <p class="mut">Lo encuentras en Supabase → Project Settings → API.</p>
+  <label for="s-url">Project URL</label><input id="s-url" placeholder="https://xxxx.supabase.co" autocomplete="off">
+  <label for="s-key">anon public key</label><input id="s-key" placeholder="eyJhbGciOi..." autocomplete="off">
+  <button class="btn gold full" style="margin-top:18px" id="s-go">Guardar</button>
+</div></section>
+
+<!-- Entrar -->
+<section id="v-login" class="wrap hide"><div class="center">
+  <div class="logo">MAMBA<b>VISION</b> <span class="mut small">Panel</span></div>
+  <h1 id="l-title">Entrar</h1>
+  <p class="mut" id="l-sub">Usa tu usuario y contraseña de vendedor.</p>
+  <label for="l-user">Usuario o correo</label><input id="l-user" autocomplete="username" autocapitalize="none">
+  <label for="l-pass">Contraseña</label><input id="l-pass" type="password" autocomplete="current-password">
+  <button class="btn gold full" style="margin-top:18px" id="l-go">Entrar</button>
+  <button class="btn full" style="margin-top:10px" id="l-mode">¿Primera vez? Crear cuenta</button>
+  <p class="mut small" id="l-msg"></p>
+  <button class="chip" style="margin-top:20px;align-self:center" id="l-srv">Cambiar servidor</button>
+</div></section>
+
+<!-- App -->
+<section id="v-app" class="hide">
+  <div class="wrap">
+    <div class="top">
+      <div class="logo">MAMBA<b>VISION</b></div><div class="sp"></div>
+      <span class="pill" id="credits"></span>
+    </div>
+    <div id="page"></div>
+  </div>
+  <nav><div class="in" id="nav"></div></nav>
+</section>
+
+<div id="sheet"></div>
+<div id="toast" class="toast hide"></div>
+
+<script>
+{
+const IC = {
+  home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.5 3.2-5.5 6.5-5.5s6 2 6.5 5.5M16 4.8a3.3 3.3 0 0 1 0 6.4M18 14.8c2 .6 3.2 2.3 3.5 5.2"/>',
+  store:'<circle cx="12" cy="5.5" r="2.5"/><circle cx="5.5" cy="18" r="2.5"/><circle cx="18.5" cy="18" r="2.5"/><path d="M12 8v4m0 0-5 4m5-4 5 4"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+};
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls = { get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+             set(k,v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+let cfg = SUPABASE_URL && SUPABASE_KEY ? { url: SUPABASE_URL, key: SUPABASE_KEY } : ls.get('mv_cfg');
+let sb, me, settings = {}, clients = [], devices = {}, users = [], logs = [];
+let tab = 'home', filter = 'all', query = '', registering = false;
+
+/* ---------- utilidades ---------- */
+let tt;
+function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(() => t.classList.add('hide'), 3200); }
+function show(v) { for (const id of ['v-setup','v-login','v-app']) $(id).classList.toggle('hide', id !== v); }
+async function rpc(fn, args) { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw new Error(error.message); return data; }
+async function run(btn, fn) { if (btn) btn.disabled = true; try { await fn(); } catch (e) { toast(e.message || String(e), true); } finally { if (btn) btn.disabled = false; } }
+const fdate = d => new Date(d).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
+const fdt = d => new Date(d).toLocaleString('es', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const days = c => (new Date(c.expires_at) - Date.now()) / 864e5;
+function state(c) {
+  if (!c.active) return 'off';
+  if (days(c) < 0) return 'exp';
+  if (c.is_demo) return 'demo';
+  return days(c) <= 7 ? 'soon' : 'ok';
+}
+function left(c) {
+  const d = days(c);
+  if (d < 0) return 'Vencido';
+  if (d < 1) return Math.max(1, Math.round(d * 24)) + ' h';
+  return Math.floor(d) + (Math.floor(d) === 1 ? ' día' : ' días');
+}
+const LBL = { ok: 'Activo', soon: 'Por vencer', exp: 'Vencido', off: 'Desactivado', demo: 'Demo' };
+const isAdmin = () => me?.role === 'admin';
+const uname = id => users.find(u => u.id === id)?.username || (id ? '—' : 'App');
+const email = u => u.includes('@') ? u.trim() : `${u.trim().toLowerCase()}@${LOGIN_DOMAIN}`;
+async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Copiado'); } catch { toast('No se pudo copiar', true); } }
+function shareText(c) {
+  return `MambaVision\nTu código: ${c.token}\nVence: ${fdate(c.expires_at)}\nEquipos: ${c.max_devices}\n\nAbre la app y escribe el código en la pantalla de activación.`;
+}
+
+/* ---------- arranque ---------- */
+function boot() {
+  if (!cfg) { show('v-setup'); return; }
+  sb = window.supabase.createClient(cfg.url, cfg.key);
+  sb.auth.getSession().then(({ data }) => data.session ? enter() : loginView());
+}
+function loginView(msg) {
+  show('v-login');
+  $('l-title').textContent = registering ? 'Crear cuenta' : 'Entrar';
+  $('l-sub').textContent = registering ? 'La primera cuenta del panel queda como administrador. Las demás esperan a que el admin las active.' : 'Usa tu usuario y contraseña de vendedor.';
+  $('l-go').textContent = registering ? 'Crear cuenta' : 'Entrar';
+  $('l-mode').textContent = registering ? 'Ya tengo cuenta' : '¿Primera vez? Crear cuenta';
+  $('l-pass').autocomplete = registering ? 'new-password' : 'current-password';
+  $('l-msg').textContent = msg || '';
+}
+$('s-go').onclick = () => {
+  const url = $('s-url').value.trim().replace(/\/+$/, ''), key = $('s-key').value.trim();
+  if (!/^https:\/\/.+/.test(url) || key.length < 20) return toast('Revisa la URL y la key', true);
+  cfg = { url, key }; ls.set('mv_cfg', cfg); boot();
+};
+$('l-srv').onclick = () => { if (SUPABASE_URL) return toast('El servidor está fijo en el código del panel'); ls.set('mv_cfg', null); cfg = null; boot(); };
+$('l-mode').onclick = () => { registering = !registering; loginView(); };
+$('l-pass').onkeydown = e => { if (e.key === 'Enter') $('l-go').click(); };
+$('l-go').onclick = e => run(e.currentTarget, async () => {
+  const u = $('l-user').value, p = $('l-pass').value;
+  if (!u.trim() || p.length < 6) throw new Error('Pon usuario y una contraseña de 6+ caracteres');
+  if (registering) {
+    const { data, error } = await sb.auth.signUp({ email: email(u), password: p, options: { data: { username: u.split('@')[0] } } });
+    if (error) throw error;
+    if (!data.session) { registering = false; loginView('Cuenta creada. Si Supabase pide confirmar el correo, apaga "Confirm email" en Authentication y entra.'); return; }
+  } else {
+    const { error } = await sb.auth.signInWithPassword({ email: email(u), password: p });
+    if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Usuario o contraseña incorrectos' : error.message);
+  }
+  await enter();
+});
+
+async function enter() {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return loginView();
+  const r = await sb.from('panel_users').select('*').eq('id', user.id).maybeSingle();
+  if (r.error) { loginView('Error: ' + r.error.message + ' — ¿corriste el archivo supabase.sql?'); return; }
+  me = r.data;
+  if (!me || !me.active) { await sb.auth.signOut(); loginView('Tu cuenta existe pero todavía no está activa. Pídele al admin que la active.'); return; }
+  show('v-app');
+  await load();
+}
+async function load() {
+  const [c, d, u, s, l] = await Promise.all([
+    sb.from('clients').select('*').order('created_at', { ascending: false }),
+    sb.from('client_devices').select('*').order('last_seen', { ascending: false }),
+    sb.from('panel_users').select('*').order('created_at'),
+    sb.from('panel_settings').select('*').eq('id', 1).maybeSingle(),
+    sb.from('credit_log').select('*').order('created_at', { ascending: false }).limit(40),
+  ]);
+  const err = [c, d, u, s, l].find(x => x.error);
+  if (err) toast(err.error.message, true);
+  clients = c.data || []; users = u.data || []; settings = s.data || {}; logs = l.data || [];
+  me = users.find(x => x.id === me.id) || me;
+  devices = {};
+  for (const x of d.data || []) (devices[x.client_id] ||= []).push(x);
+  render();
+}
+
+/* ---------- vistas ---------- */
+function render() {
+  $('credits').innerHTML = isAdmin() ? 'Admin · ∞ créditos' : `${me.credits} crédito${me.credits === 1 ? '' : 's'}`;
+  const tabs = [['home','Inicio','home'], ['clients','Clientes','users']];
+  if (isAdmin()) tabs.push(['sellers','Vendedores','store']);
+  tabs.push(['settings','Ajustes','gear']);
+  $('nav').innerHTML = tabs.map(([k, t, i]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${svg(i)}${t}</button>`).join('');
+  $('page').innerHTML = ({ home: homeView, clients: clientsView, sellers: sellersView, settings: settingsView }[tab] || homeView)();
+  bindPage();
+}
+$('nav').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.tab; render(); scrollTo(0, 0); } };
+
+function count(s) { return clients.filter(c => state(c) === s).length; }
+function homeView() {
+  const h = new Date().getHours();
+  const hi = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
+  const soon = clients.filter(c => state(c) === 'soon').sort((a, b) => days(a) - days(b)).slice(0, 6);
+  return `
+    <h1>${hi}, ${esc(me.username)}</h1>
+    <p class="mut">${clients.length} cliente${clients.length === 1 ? '' : 's'} en total${isAdmin() ? ' en todo el panel' : ''}.</p>
+    <div class="grid" style="margin:16px 0">
+      ${[['ok','Activos'],['soon','Por vencer'],['exp','Vencidos'],['demo','Demos']].map(([k, l]) =>
+        `<div class="card stat" data-go="${k}"><div class="n">${count(k)}</div><div class="l">${l}</div></div>`).join('')}
+    </div>
+    <div class="row">
+      <button class="btn gold" data-act="new" style="flex:1">+ Nuevo cliente</button>
+      <button class="btn" data-act="demo" style="flex:1">Demo de ${settings.demo_hours || 24} h</button>
+    </div>
+    <h2>Por vencer esta semana</h2>
+    <div class="list">${soon.length ? soon.map(itemHtml).join('') : '<div class="card empty">Nadie vence en los próximos 7 días.</div>'}</div>`;
+}
+function itemHtml(c) {
+  const s = state(c), n = (devices[c.id] || []).length;
+  return `<div class="card item" data-open="${esc(c.id)}" tabindex="0">
+    <div style="flex:1">
+      <div class="t">${esc(c.name || 'Sin nombre')}</div>
+      <div class="mut small"><span class="tok">${esc(c.token)}</span> · ${n}/${c.max_devices} equipo${c.max_devices > 1 ? 's' : ''}${isAdmin() ? ' · ' + esc(uname(c.created_by)) : ''}</div>
+    </div>
+    <span class="badge b-${s}">${s === 'off' || s === 'exp' ? LBL[s] : left(c)}</span>
+  </div>`;
+}
+function clientsView() {
+  const q = query.trim().toLowerCase();
+  const list = clients.filter(c => (filter === 'all' || state(c) === filter) &&
+    (!q || (c.name + ' ' + c.token + ' ' + c.note + ' ' + uname(c.created_by)).toLowerCase().includes(q)));
+  return `
+    <div class="row" style="justify-content:space-between"><h1>Clientes</h1><button class="btn gold" data-act="new">+ Nuevo</button></div>
+    <input id="q" type="search" placeholder="Buscar por nombre, código o nota" value="${esc(query)}" style="margin:10px 0">
+    <div class="chips" style="margin-bottom:12px">
+      ${[['all','Todos'],['ok','Activos'],['soon','Por vencer'],['exp','Vencidos'],['demo','Demos'],['off','Desactivados']].map(([k, l]) =>
+        `<button class="chip ${filter === k ? 'on' : ''}" data-filter="${k}">${l}${k === 'all' ? '' : ' ' + count(k)}</button>`).join('')}
+    </div>
+    <div class="list">${list.length ? list.map(itemHtml).join('') : '<div class="card empty">No hay clientes aquí todavía.</div>'}</div>`;
+}
+function sellersView() {
+  const sellers = users.filter(u => u.id !== me.id);
+  return `
+    <div class="row" style="justify-content:space-between"><h1>Vendedores</h1><button class="btn gold" data-act="seller">+ Nuevo</button></div>
+    <p class="mut">Cada mes de servicio cuesta 1 crédito. Las demos son gratis.</p>
+    <div class="list">${sellers.length ? sellers.map(u => {
+      const n = clients.filter(c => c.created_by === u.id && state(c) !== 'exp').length;
+      return `<div class="card item" data-seller="${esc(u.id)}" tabindex="0">
+        <div style="flex:1"><div class="t">${esc(u.username)}${u.role === 'admin' ? ' · admin' : ''}</div>
+        <div class="mut small">${u.credits} créditos · ${n} cliente${n === 1 ? '' : 's'} vigentes</div></div>
+        <span class="badge ${u.active ? 'b-ok' : 'b-off'}">${u.active ? 'Activo' : 'Pendiente'}</span></div>`;
+    }).join('') : '<div class="card empty">Todavía no tienes vendedores.</div>'}</div>`;
+}
+function settingsView() {
+  return `
+    <h1>Ajustes</h1>
+    ${isAdmin() ? `
+    <div class="card" style="margin-top:14px">
+      <b>Demos y app</b>
+      <label for="st-h">Horas que dura una demo</label><input id="st-h" type="number" min="1" max="168" value="${settings.demo_hours ?? 24}">
+      <label for="st-d">Demos por vendedor al día</label><input id="st-d" type="number" min="0" value="${settings.reseller_demos_per_day ?? 10}">
+      <div class="sw"><span>Botón "Probar gratis" en la app<br><span class="mut small">Una demo por equipo</span></span><input id="st-a" type="checkbox" ${settings.app_demos ? 'checked' : ''}></div>
+      <label for="st-m">Mensaje que ven los clientes al abrir la app</label><textarea id="st-m" placeholder="Ej: Escríbenos por WhatsApp para renovar">${esc(settings.message || '')}</textarea>
+      <button class="btn gold full" style="margin-top:14px" data-act="savesettings">Guardar</button>
+    </div>` : ''}
+    <h2>Movimientos de créditos</h2>
+    <div class="list">${logs.length ? logs.map(l => `<div class="card item" style="cursor:default">
+        <div style="flex:1"><div class="t" style="white-space:normal">${esc(l.reason)}</div><div class="mut small">${isAdmin() ? esc(uname(l.user_id)) + ' · ' : ''}${fdt(l.created_at)}</div></div>
+        <b style="color:${l.delta >= 0 ? 'var(--ok)' : 'var(--bad)'}">${l.delta > 0 ? '+' : ''}${l.delta}</b></div>`).join('')
+      : '<div class="card empty">Sin movimientos.</div>'}</div>
+    <h2>Cuenta</h2>
+    <div class="card"><div class="kv"><span class="mut">Usuario</span><b>${esc(me.username)}</b><span class="mut">Rol</span><b>${isAdmin() ? 'Administrador' : 'Vendedor'}</b></div>
+      <button class="btn red full" style="margin-top:14px" data-act="logout">Cerrar sesión</button></div>`;
+}
+
+function bindPage() {
+  const p = $('page');
+  p.onclick = e => {
+    const t = e.target.closest('[data-act],[data-open],[data-go],[data-filter],[data-seller]');
+    if (!t) return;
+    if (t.dataset.open) return openClient(t.dataset.open);
+    if (t.dataset.seller) return openSeller(t.dataset.seller);
+    if (t.dataset.go) { tab = 'clients'; filter = t.dataset.go; return render(); }
+    if (t.dataset.filter) { filter = t.dataset.filter; return render(); }
+    const a = t.dataset.act;
+    if (a === 'new') newClient();
+    if (a === 'demo') run(t, async () => { const c = await rpc('create_demo', { p_name: 'Demo' }); await load(); openClient(c.id, true); });
+    if (a === 'seller') newSeller();
+    if (a === 'logout') run(t, async () => { await sb.auth.signOut(); me = null; loginView(); });
+    if (a === 'savesettings') run(t, async () => {
+      await rpc('save_settings', { p_demo_hours: +$('st-h').value || 24, p_app_demos: $('st-a').checked, p_per_day: +$('st-d').value || 0, p_message: $('st-m').value });
+      await load(); toast('Guardado');
+    });
+  };
+  p.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('[data-open],[data-seller]')) e.target.click(); };
+  const q = $('q');
+  if (q) q.oninput = () => { query = q.value; const pos = q.selectionStart; render(); const n = $('q'); n.focus(); n.setSelectionRange(pos, pos); };
+}
+
+/* ---------- hojas (pop-ups) ---------- */
+function sheet(html) {
+  $('sheet').innerHTML = `<div class="sheet-bg" id="sbg"><div class="sheet" role="dialog" aria-modal="true">${html}
+    <button class="btn full" style="margin-top:12px" data-close>Cerrar</button></div></div>`;
+  $('sbg').onclick = e => { if (e.target.id === 'sbg' || e.target.closest('[data-close]')) closeSheet(); };
+}
+const closeSheet = () => { $('sheet').innerHTML = ''; };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+function newClient() {
+  let months = 1;
+  sheet(`<h3>Nuevo cliente</h3><p class="mut small">1 crédito por mes. ${isAdmin() ? 'Como admin no gastas créditos.' : 'Tienes ' + me.credits + '.'}</p>
+    <label for="n-name">Nombre del cliente</label><input id="n-name" placeholder="Ej: Juan - Bayamón">
+    <label>Tiempo</label><div class="chips" id="n-m">${[1,3,6,12].map(m => `<button class="chip ${m === 1 ? 'on' : ''}" data-m="${m}">${m} mes${m > 1 ? 'es' : ''}</button>`).join('')}</div>
+    <label for="n-dev">Equipos a la vez</label><select id="n-dev">${[1,2,3,4,5].map(n => `<option value="${n}">${n}</option>`).join('')}</select>
+    <label for="n-note">Nota (opcional)</label><input id="n-note" placeholder="Teléfono, forma de pago…">
+    <button class="btn gold full" style="margin-top:16px" id="n-go">Crear · 1 crédito</button>`);
+  $('n-m').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; months = +b.dataset.m;
+    for (const x of $('n-m').children) x.classList.toggle('on', x === b);
+    $('n-go').textContent = `Crear · ${months} crédito${months > 1 ? 's' : ''}`; };
+  $('n-go').onclick = e => run(e.currentTarget, async () => {
+    const name = $('n-name').value.trim(); if (!name) throw new Error('Ponle un nombre');
+    const c = await rpc('create_client', { p_name: name, p_months: months, p_devices: +$('n-dev').value, p_note: $('n-note').value.trim() });
+    await load(); openClient(c.id, true);
+  });
+  $('n-name').focus();
+}
+
+function openClient(id, fresh) {
+  const c = clients.find(x => x.id === id); if (!c) return;
+  const s = state(c), devs = devices[c.id] || [];
+  sheet(`<div class="row"><h3 style="flex:1">${esc(c.name || 'Sin nombre')}</h3><span class="badge b-${s}">${LBL[s]}</span></div>
+    ${fresh ? '<p style="color:var(--ok);margin:4px 0 0;font-weight:700">Listo. Envíale este código:</p>' : ''}
+    <div class="bigtok tok">${esc(c.token)}</div>
+    <div class="row"><button class="btn" style="flex:1" id="c-copy">Copiar código</button><button class="btn wa" style="flex:1" id="c-wa">Enviar por WhatsApp</button></div>
+    <div class="card" style="margin-top:14px"><div class="kv">
+      <span class="mut">Vence</span><b>${fdate(c.expires_at)} (${left(c)})</b>
+      <span class="mut">Equipos</span><b>${devs.length} de ${c.max_devices}</b>
+      ${isAdmin() ? `<span class="mut">Vendedor</span><b>${esc(uname(c.created_by))}</b>` : ''}
+      <span class="mut">Creado</span><b>${fdate(c.created_at)}</b>
+      ${c.note ? `<span class="mut">Nota</span><b>${esc(c.note)}</b>` : ''}
+    </div></div>
+    <label>Renovar${c.is_demo ? ' (pasa de demo a cliente)' : ''}</label>
+    <div class="chips" id="c-ren">${[1,3,6,12].map(m => `<button class="chip" data-m="${m}">+${m} mes${m > 1 ? 'es' : ''}</button>`).join('')}</div>
+    <label>Equipos conectados</label>
+    <div class="list">${devs.length ? devs.map(d => `<div class="card" style="padding:12px"><b>${esc(d.device_name || 'Equipo')}</b>
+      <div class="mut small tok">${esc(d.device_id)}</div><div class="mut small">Última vez: ${fdt(d.last_seen)}</div></div>`).join('')
+      : '<div class="mut small">Ninguno todavía. Se registra cuando el cliente pone el código.</div>'}</div>
+    <details style="margin-top:14px"><summary class="mut" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Editar datos</summary>
+      <label for="e-name">Nombre</label><input id="e-name" value="${esc(c.name)}">
+      <label for="e-note">Nota</label><input id="e-note" value="${esc(c.note)}">
+      <label for="e-dev">Equipos a la vez</label><select id="e-dev">${[1,2,3,4,5].map(n => `<option ${n === c.max_devices ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <button class="btn full" style="margin-top:10px" id="e-go">Guardar cambios</button>
+    </details>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" style="flex:1" id="c-reset" ${devs.length ? '' : 'disabled'}>Liberar equipos</button>
+      <button class="btn" style="flex:1" id="c-tog">${c.active ? 'Desactivar' : 'Activar'}</button>
+    </div>
+    <button class="btn red full" style="margin-top:10px" id="c-del">Borrar cliente</button>`);
+  const again = async () => { await load(); openClient(id); };
+  $('c-copy').onclick = () => copy(c.token);
+  $('c-wa').onclick = () => { location.href = 'https://wa.me/?text=' + encodeURIComponent(shareText(c)); };
+  $('c-ren').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return;
+    const m = +b.dataset.m;
+    if (!confirm(`¿Renovar ${m} mes${m > 1 ? 'es' : ''}?${isAdmin() ? '' : ` Cuesta ${m} crédito${m > 1 ? 's' : ''}.`}`)) return;
+    run(b, async () => { await rpc('renew_client', { p_id: id, p_months: m }); toast('Renovado'); await again(); }); };
+  $('e-go').onclick = e => run(e.currentTarget, async () => {
+    await rpc('update_client', { p_id: id, p_name: $('e-name').value.trim(), p_note: $('e-note').value.trim(), p_devices: +$('e-dev').value });
+    toast('Guardado'); await again(); });
+  $('c-reset').onclick = e => { if (confirm('¿Liberar todos los equipos? El cliente podrá poner el código en otro equipo.'))
+    run(e.currentTarget, async () => { await rpc('reset_devices', { p_id: id }); toast('Equipos liberados'); await again(); }); };
+  $('c-tog').onclick = e => run(e.currentTarget, async () => { await rpc('set_client_active', { p_id: id, p_active: !c.active }); await again(); });
+  $('c-del').onclick = e => { if (confirm(`¿Borrar a ${c.name || 'este cliente'}? No se devuelven créditos.`))
+    run(e.currentTarget, async () => { await rpc('delete_client', { p_id: id }); closeSheet(); toast('Borrado'); await load(); }); };
+}
+
+function newSeller() {
+  sheet(`<h3>Nuevo vendedor</h3><p class="mut small">Entrará al panel con este usuario y contraseña.</p>
+    <label for="v-user">Usuario</label><input id="v-user" autocapitalize="none" placeholder="Ej: carlos">
+    <label for="v-pass">Contraseña</label><input id="v-pass" type="text" placeholder="Mínimo 6 caracteres" autocomplete="off">
+    <label for="v-cr">Créditos para empezar</label><input id="v-cr" type="number" min="0" value="0">
+    <button class="btn gold full" style="margin-top:16px" id="v-go">Crear vendedor</button>`);
+  $('v-go').onclick = e => run(e.currentTarget, async () => {
+    const u = $('v-user').value.trim().toLowerCase(), p = $('v-pass').value, cr = +$('v-cr').value || 0;
+    if (!/^[a-z0-9._-]{3,30}$/.test(u)) throw new Error('Usuario: 3 a 30 letras o números, sin espacios');
+    if (p.length < 6) throw new Error('La contraseña necesita 6+ caracteres');
+    const tmp = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'mv_tmp' } });
+    const { data, error } = await tmp.auth.signUp({ email: email(u), password: p, options: { data: { username: u } } });
+    if (error) throw new Error(/registered/i.test(error.message) ? 'Ese usuario ya existe' : error.message);
+    const uid = data.user?.id; if (!uid) throw new Error('Supabase no devolvió el usuario');
+    await rpc('set_user_active', { p_id: uid, p_active: true });
+    if (cr) await rpc('add_credits', { p_id: uid, p_amount: cr, p_reason: 'Créditos iniciales' });
+    closeSheet(); toast(`Vendedor ${u} creado`); await load();
+  });
+}
+
+function openSeller(id) {
+  const u = users.find(x => x.id === id); if (!u) return;
+  const mine = clients.filter(c => c.created_by === id);
+  sheet(`<div class="row"><h3 style="flex:1">${esc(u.username)}</h3><span class="badge ${u.active ? 'b-ok' : 'b-off'}">${u.active ? 'Activo' : 'Pendiente'}</span></div>
+    <div class="card" style="margin-top:12px"><div class="kv">
+      <span class="mut">Créditos</span><b>${u.credits}</b>
+      <span class="mut">Clientes</span><b>${mine.length} (${mine.filter(c => state(c) === 'ok' || state(c) === 'soon').length} activos)</b>
+      <span class="mut">Desde</span><b>${fdate(u.created_at)}</b></div></div>
+    <label for="cr-n">Dar o quitar créditos</label>
+    <div class="row"><input id="cr-n" type="number" placeholder="Ej: 10 o -2" style="flex:1"><button class="btn gold" id="cr-go">Aplicar</button></div>
+    <div class="chips" style="margin-top:8px" id="cr-q">${[5,10,20,50].map(n => `<button class="chip" data-n="${n}">+${n}</button>`).join('')}</div>
+    ${u.role === 'admin' ? '' : `<button class="btn full" style="margin-top:14px" id="u-tog">${u.active ? 'Desactivar vendedor' : 'Activar vendedor'}</button>`}`);
+  const again = async () => { await load(); openSeller(id); };
+  const give = (n, btn) => run(btn, async () => { if (!n) throw new Error('Pon una cantidad'); await rpc('add_credits', { p_id: id, p_amount: n, p_reason: '' }); toast((n > 0 ? '+' : '') + n + ' créditos'); await again(); });
+  $('cr-go').onclick = e => give(parseInt($('cr-n').value, 10), e.currentTarget);
+  $('cr-q').onclick = e => { const b = e.target.closest('[data-n]'); if (b) give(+b.dataset.n, b); };
+  const tg = $('u-tog'); if (tg) tg.onclick = e => run(e.currentTarget, async () => { await rpc('set_user_active', { p_id: id, p_active: !u.active }); await again(); });
+}
+
+boot();
+}
+</script>
+</body>
+</html>

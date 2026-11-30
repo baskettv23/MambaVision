@@ -102,6 +102,18 @@ fun SettingsScreen() {
                     if (saving) CircularProgressIndicator(color = C.gold, modifier = Modifier.size(32.dp))
                     else MambaButton("Guardar y verificar", Icons.Filled.Save, primary = true) { saveAndVerify() }
                 }
+                if (com.baskettv23.mambavision.core.License.enabled) {
+                    Spacer(Modifier.height(16.dp))
+                    Panel("MI CÓDIGO", Icons.Outlined.Key) {
+                        val lic = com.baskettv23.mambavision.core.License
+                        Text(lic.token, color = C.gold, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                        Text(lic.label, color = C.muted, fontSize = 13.sp)
+                        Spacer(Modifier.height(10.dp))
+                        MambaButton("Cambiar código", Icons.Outlined.SwapHoriz) {
+                            confirm = "¿Salir de este código? Vas a tener que escribir uno nuevo." to { lic.logout() }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 LinkPanel()
                 Spacer(Modifier.height(16.dp))
