@@ -175,7 +175,8 @@ function srcForm(px, cfg, withTmdb) {
     <div id="${px}-m3" class="${t === 'm3u' ? '' : 'hide'}">
       <label for="${px}-m3u">URL de la lista M3U</label><input id="${px}-m3u" value="${esc(cfg.m3u)}" autocomplete="off" autocapitalize="none">
     </div>
-    <label for="${px}-add">Add-ons .json (uno por línea, opcional)</label><textarea id="${px}-add" autocapitalize="none">${esc(cfg.addonUrls)}</textarea>`;
+    <label for="${px}-add">Add-ons .json (uno por línea, opcional)</label><textarea id="${px}-add" autocapitalize="none">${esc(cfg.addonUrls)}</textarea>
+    ${withTmdb ? `<label for="${px}-col">Colecciones estilo Nuvio (link del .json, opcional)</label><input id="${px}-col" value="${esc(cfg.collectionsUrl)}" autocomplete="off" autocapitalize="none">` : ''}`;
 }
 function bindSrc(px) {
   const sel = $(px + '-type'); if (!sel) return;
@@ -194,6 +195,7 @@ function readSrc(px) {
   }
   const adds = v('add').split(/\s+/).filter(x => /^(https?|stremio):\/\//i.test(x));
   if (adds.length) o.addonUrls = adds.join('\n');
+  if (/^https?:\/\//i.test(v('col'))) o.collectionsUrl = v('col');
   return o;
 }
 const hasSrc = cfg => cfg && (cfg.xtHost || cfg.m3u);

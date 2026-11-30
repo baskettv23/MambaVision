@@ -96,6 +96,13 @@ fun HomeScreen(player: PlayController, open: (Media) -> Unit, goProfile: () -> U
             item { PosterRow("Películas populares", d.popular, open) }
             item { PosterRow("Próximamente", d.upcoming, open) }
             item { PosterRow("Las mejor valoradas", d.topMovies, open) }
+            com.baskettv23.mambavision.data.Collections.list.toList().forEach { c ->
+                item(key = "col-" + c.id) {
+                    Text(c.title, color = C.gold, fontSize = 22.sp, fontWeight = FontWeight.Black,
+                        modifier = Modifier.padding(start = 24.dp, top = 30.dp))
+                }
+                c.folders.forEachIndexed { i, f -> item(key = "colf-${c.id}-$i") { CollectionRow(f, open) } }
+            }
         }
     }
 }
@@ -137,4 +144,14 @@ private fun Hero(items: List<Media>, player: PlayController, open: (Media) -> Un
             }
         }
     }
+}
+
+/** Fila de una carpeta de colección: carga sus títulos cuando aparece en pantalla. */
+@Composable
+private fun CollectionRow(f: com.baskettv23.mambavision.data.ColFolder, open: (Media) -> Unit) {
+    var items by remember(f) { mutableStateOf<List<Media>?>(null) }
+    LaunchedEffect(f, Store.lang) { items = com.baskettv23.mambavision.data.Collections.items(f) }
+    val list = items
+    if (list == null) { SectionTitle(f.title); Box(Modifier.height(60.dp)) { Loading() }; return }
+    PosterRow(f.title, list, open)
 }

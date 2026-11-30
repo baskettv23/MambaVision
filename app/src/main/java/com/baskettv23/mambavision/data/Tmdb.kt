@@ -107,6 +107,9 @@ object Tmdb {
         return list("/discover/$type", type, "sort_by=$sort&page=$page&vote_count.gte=40$g$extra")
     }
 
+    /** Discover con parámetros ya armados (lo usan las colecciones). */
+    suspend fun discoverQuery(type: String, q: String): List<Media> = list("/discover/$type", type, q)
+
     suspend fun search(q: String, page: Int = 1): List<Media> =
         list("/search/multi", null, "query=${URLEncoder.encode(q, "UTF-8")}&page=$page&include_adult=false")
 

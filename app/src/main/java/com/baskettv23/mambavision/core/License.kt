@@ -108,10 +108,13 @@ object License {
         val sig = cfg.toString()
         if (sig == sp.getString("cfg", null)) return
         withContext(Dispatchers.Main) {
-            Store.importAll(JSONObject(sig).apply { remove("addonUrls") })
+            Store.importAll(JSONObject(sig).apply { remove("addonUrls"); remove("collectionsUrl") })
         }
         val urls = cfg.optString("addonUrls").lines().map { it.trim() }.filter { it.isNotBlank() }
         for (u in urls) runCatching { withContext(Dispatchers.Main) { Addons.install(u) } }
+        cfg.optString("collectionsUrl").trim().takeIf { it.startsWith("http") }?.let { u ->
+            runCatching { withContext(Dispatchers.Main) { com.baskettv23.mambavision.data.Collections.import(u) } }
+        }
         managed = cfg.optString("xtHost").isNotBlank() || cfg.optString("m3u").isNotBlank()
         sp.edit().putString("cfg", sig).putBoolean("managed", managed).apply()
         if (Store.hasSource) bg.launch { runCatching { Source.load(force = true) } }

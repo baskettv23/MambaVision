@@ -151,6 +151,7 @@ object Store {
         .put("addons", JSONArray().also { a -> addons.forEach { a.put(it.toJson()) } })
         .put("myList", JSONArray().also { a -> myList.forEach { a.put(it.toJson()) } })
         .put("history", JSONArray().also { a -> history.take(60).forEach { a.put(it.toJson()) } })
+        .put("collections", com.baskettv23.mambavision.data.Collections.exportRaw())
 
     /** Aplica lo que llega del teléfono (solo los campos que vengan con valor). Llamar en el hilo principal. */
     fun importAll(o: JSONObject): List<String> {
@@ -167,6 +168,9 @@ object Store {
         o.optJSONArray("addons")?.let { a ->
             for (i in 0 until a.length()) runCatching { val ad = Addon.from(a.getJSONObject(i)); addons.removeAll { it.url == ad.url }; addons.add(ad) }
             saveAddons(); done += "addons"
+        }
+        o.optString("collections").takeIf { it.startsWith("[") && it.length > 2 }?.let {
+            com.baskettv23.mambavision.data.Collections.importRaw(it); done += "colecciones"
         }
         o.optJSONArray("myList")?.let { a ->
             for (i in 0 until a.length()) runCatching { val m = Media.from(a.getJSONObject(i)); if (!inList(m)) myList.add(m) }

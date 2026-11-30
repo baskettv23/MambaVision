@@ -86,6 +86,8 @@ fun AddonsScreen(open: (Media) -> Unit) {
             }
         }
 
+        item { CollectionsPanel() }
+
         if (Store.addons.isEmpty()) item { Message("Sin add-ons todavía", "Cuando añadas uno, aparece aquí con sus catálogos.") }
 
         items(Store.addons.toList(), key = { "a" + it.url }) { a ->
@@ -159,5 +161,74 @@ private fun CatalogRow(a: Addon, c: AddonCatalog, onOpen: (AddonItem) -> Unit) {
                 if (it2.year.isNotBlank()) Text(it2.year, color = C.muted, fontSize = 11.sp)
             }
         }
+    }
+}
+
+/** Importar colecciones al estilo Nuvio (.json): por dirección o desde un archivo del equipo. */
+@Composable
+private fun CollectionsPanel() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var url by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var remove by remember { mutableStateOf<com.baskettv23.mambavision.data.Collection?>(null) }
+
+    fun doImport(load: suspend () -> String) {
+        busy = true; msg = null
+        scope.launch {
+            runCatching { com.baskettv23.mambavision.data.Collections.import(load()) }
+                .onSuccess { n -> url = ""; clearHomeCache(); msg = true to "Listo: $n colección${if (n > 1) "es" else ""}. Salen en Inicio, al final." }
+                .onFailure { msg = false to "No se pudo importar: ${it.message}" }
+            busy = false
+        }
+    }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) doImport {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+            }
+        }
+    }
+
+    Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp).fillMaxWidth().background(C.surface, RoundedCornerShape(16.dp))
+        .border(1.dp, C.line, RoundedCornerShape(16.dp)).padding(16.dp)) {
+        Text("Colecciones", color = C.text, fontWeight = FontWeight.Black, fontSize = 18.sp)
+        Text("Paquetes de filas temáticas (como los de Nuvio): Netflix, estrenos, décadas, anime… Usan TMDB, no traen videos.",
+            color = C.muted, fontSize = 12.sp, lineHeight = 17.sp)
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(url, { url = it; msg = null }, singleLine = true, modifier = Modifier.weight(1f),
+                placeholder = { Text("https://…/colecciones.json") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.gold, unfocusedBorderColor = C.line, cursorColor = C.gold))
+            Spacer(Modifier.width(12.dp))
+            if (busy) CircularProgressIndicator(color = C.gold, modifier = Modifier.size(32.dp))
+            else MambaButton("Importar", Icons.Filled.Add, primary = true) { if (url.isNotBlank()) doImport { url } }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (!busy) MambaButton("Escoger archivo .json", Icons.Outlined.FolderOpen) {
+            runCatching { picker.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                .onFailure { msg = false to "Este equipo no tiene selector de archivos. Usa la dirección." }
+        }
+        msg?.let { (ok, t) -> Text(t, color = if (ok) C.green else C.red, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
+        com.baskettv23.mambavision.data.Collections.list.toList().forEach { c ->
+            Row(Modifier.padding(top = 10.dp).fillMaxWidth().background(C.card, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(c.title, color = C.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${c.folders.size} filas", color = C.muted, fontSize = 12.sp)
+                }
+                IconButton({ remove = c }) { Icon(Icons.Outlined.Delete, "Quitar", tint = C.red) }
+            }
+        }
+    }
+
+    remove?.let { c ->
+        AlertDialog(onDismissRequest = { remove = null }, containerColor = C.surface,
+            title = { Text("Quitar colección", color = C.text) }, text = { Text("¿Quitar \"${c.title}\"?", color = C.muted) },
+            confirmButton = { TextButton({ com.baskettv23.mambavision.data.Collections.remove(c); clearHomeCache(); remove = null }) { Text("Quitar", color = C.red) } },
+            dismissButton = { TextButton({ remove = null }) { Text("Cancelar", color = C.muted) } })
     }
 }
