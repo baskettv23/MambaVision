@@ -25,8 +25,8 @@ import org.json.JSONObject
  * (Supabase → Project Settings → API). Si se quedan vacíos, la app abre sin pedir código.
  */
 object License {
-    const val SUPABASE_URL = "https://hshyakowvgmapijfvxis.supabase.co"
-    const val SUPABASE_KEY = "sb_publishable_eqAgqs_9IIrNFnvgNO7mkA_gHerPIxo"
+    const val SUPABASE_URL = ""
+    const val SUPABASE_KEY = ""
 
     val enabled get() = SUPABASE_URL.isNotBlank() && SUPABASE_KEY.isNotBlank()
 
@@ -57,7 +57,7 @@ object License {
         demo = sp.getBoolean("demo", false)
         message = sp.getString("message", "") ?: ""
         lastOk = sp.getLong("lastOk", 0)
-        managed = sp.getBoolean("managed", false)
+        managed = enabled && sp.getBoolean("managed", false)
         state = when {
             !enabled -> State.Ok
             token.isBlank() -> State.Locked("")
