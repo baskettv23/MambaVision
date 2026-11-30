@@ -19,12 +19,55 @@ class M3uEntry(val name: String, val group: String, val url: String, val logo: S
 object M3u {
     const val VLC_UA = "VLC/3.0.20 LibVLC/3.0.20"
     private val cache = ConcurrentHashMap<String, List<M3uEntry>>()
-    private val attrRx = Regex("""([\w-]+)="([^"]*)"""")
+    // acepta tvg-logo="x", tvg-logo='x' y tvg-logo=x
+    private val attrRx = Regex("""([\w-]+)=(?:"([^"]*)"|'([^']*)'|([^\s,"']+))""")
 
     fun cached(url: String) = cache[url]
 
+    private fun xtreamParts(url: String): Triple<String, String, String>? {
+        val u = runCatching { java.net.URI(url) }.getOrNull() ?: return null
+        if (u.path?.endsWith("get.php") != true) return null
+        val q = (u.rawQuery ?: "").split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
+        val user = q["username"] ?: return null; val pass = q["password"] ?: return null
+        val host = "${u.scheme}://${u.host}${if (u.port > 0) ":${u.port}" else ""}"
+        return Triple(host, user, pass)
+    }
+
+    private suspend fun loadXtream(host: String, user: String, pass: String): List<M3uEntry> {
+        val u = java.net.URLEncoder.encode(user, "UTF-8"); val p = java.net.URLEncoder.encode(pass, "UTF-8")
+        val api = "$host/player_api.php?username=$u&password=$p"
+        val hdr = JSONObject().put("User-Agent", VLC_UA).toString()
+        suspend fun cats(action: String): Map<String, String> = runCatching {
+            val a = Http.arr("$api&action=$action")
+            (0 until a.length()).mapNotNull { a.optJSONObject(it) }.associate { it.optString("category_id") to it.optString("category_name") }
+        }.getOrDefault(emptyMap())
+        val out = ArrayList<M3uEntry>()
+        val liveCats = cats("get_live_categories")
+        runCatching {
+            val a = Http.arr("$api&action=get_live_streams")
+            for (i in 0 until a.length()) a.optJSONObject(i)?.let { o ->
+                out += M3uEntry(o.optString("name"), liveCats[o.optString("category_id")] ?: "En vivo",
+                    "$host/live/$u/$p/${o.optString("stream_id")}.ts", o.optString("stream_icon").takeIf { it.startsWith("http") }, hdr)
+            }
+        }
+        val vodCats = cats("get_vod_categories")
+        runCatching {
+            val a = Http.arr("$api&action=get_vod_streams")
+            for (i in 0 until a.length()) a.optJSONObject(i)?.let { o ->
+                val ext = o.optString("container_extension").ifBlank { "mp4" }
+                out += M3uEntry(o.optString("name"), "🎬 " + (vodCats[o.optString("category_id")] ?: "Películas"),
+                    "$host/movie/$u/$p/${o.optString("stream_id")}.$ext", o.optString("stream_icon").takeIf { it.startsWith("http") }, hdr)
+            }
+        }
+        return out
+    }
+
     suspend fun load(url: String, force: Boolean = false): List<M3uEntry> {
         if (!force) cache[url]?.let { return it }
+        // Enlaces de IPTV (get.php?username=…&password=…): la API trae logos y categorías siempre
+        xtreamParts(url)?.let { (host, user, pass) ->
+            runCatching { loadXtream(host, user, pass) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { cache[url] = it; return it }
+        }
         val text = withContext(Dispatchers.IO) {
             // muchos servidores IPTV solo aceptan reproductores conocidos
             val r = Http.client.newCall(Http.req(url).header("User-Agent", VLC_UA).build()).execute()
@@ -39,6 +82,20 @@ object M3u {
         return list
     }
 
+    /** Posición de la coma que separa atributos y nombre (la última fuera de comillas). */
+    private fun lastNameComma(line: String): String {
+        var inQ = false; var cut = -1
+        line.forEachIndexed { i, c -> if (c == '"') inQ = !inQ else if (c == ',' && !inQ) cut = i }
+        return if (cut >= 0) line.substring(cut) else "\u0000"
+    }
+
+    /** Sin group-title: usa el prefijo del nombre ("US: CNN", "ES | Antena 3", "[MX] Azteca"). */
+    private fun guessGroup(name: String): String {
+        Regex("""^\s*[\[(]([^\])]{1,14})[\])]""").find(name)?.let { return it.groupValues[1].trim() }
+        Regex("""^\s*([A-Za-z0-9 +]{2,14})\s*[:|]""").find(name)?.let { return it.groupValues[1].trim() }
+        return "Otros"
+    }
+
     fun parse(raw: String): List<M3uEntry> {
         val out = ArrayList<M3uEntry>()
         var name = ""; var group = ""; var logo: String? = null
@@ -49,13 +106,15 @@ object M3u {
             when {
                 line.isEmpty() -> {}
                 line.startsWith("#EXTINF", true) -> {
-                    val attrs = attrRx.findAll(line).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
+                    val attrs = attrRx.findAll(line.substringBefore(lastNameComma(line))).associate { m ->
+                        m.groupValues[1].lowercase() to (m.groupValues[2].ifEmpty { m.groupValues[3].ifEmpty { m.groupValues[4] } })
+                    }
                     // el nombre va después de la última coma que no está dentro de comillas
                     var inQ = false; var cut = -1
                     line.forEachIndexed { i, c -> if (c == '"') inQ = !inQ else if (c == ',' && !inQ) cut = i }
                     name = (if (cut >= 0) line.substring(cut + 1) else "").trim().ifBlank { attrs["tvg-name"] ?: "" }
-                    group = attrs["group-title"] ?: grpLine
-                    logo = attrs["tvg-logo"]?.takeIf { it.startsWith("http") }
+                    group = attrs["group-title"] ?: attrs["tvg-group"] ?: grpLine
+                    logo = (attrs["tvg-logo"] ?: attrs["logo"] ?: attrs["tvg-logo-small"])?.trim()?.takeIf { it.startsWith("http") }
                     attrs["http-user-agent"]?.let { hdr["User-Agent"] = it }
                     attrs["http-referrer"]?.let { hdr["Referer"] = it }
                 }
@@ -85,7 +144,8 @@ object M3u {
                     if (url.contains("://")) {
                         if (!hdr.keys.any { it.equals("User-Agent", true) }) hdr["User-Agent"] = VLC_UA
                         val h = JSONObject(hdr as Map<*, *>).toString()
-                        out += M3uEntry(name.ifBlank { url.substringAfterLast('/').substringBefore('?') }, group.ifBlank { "Sin grupo" }, url, logo, h)
+                        val n = name.ifBlank { url.substringAfterLast('/').substringBefore('?') }
+                        out += M3uEntry(n, group.ifBlank { guessGroup(n) }, url, logo, h)
                     }
                     name = ""; group = ""; logo = null; hdr.clear()
                 }
