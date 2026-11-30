@@ -103,6 +103,8 @@ fun DetailScreen(start: Media, player: PlayController, open: (Media) -> Unit, ba
                                 MambaButton(if (resume) "Continuar" else "Ver ahora", Icons.Filled.PlayArrow, primary = true, modifier = Modifier.focusRequester(fr)) {
                                     if (resume) player.resume(e!!) else player.playMovie(m)
                                 }
+                                // con progreso guardado: también "Ver ahora" para buscar las versiones otra vez
+                                if (resume) MambaButton("Ver ahora", Icons.Filled.Search) { player.playMovie(m) }
                             } else {
                                 val last = Store.history.firstOrNull { it.media.type == "tv" && it.media.id == m.id }
                                 MambaButton(if (last != null) "Continuar ${last.label}" else "Ver T1 · E1", Icons.Filled.PlayArrow, primary = true) {
@@ -110,6 +112,8 @@ fun DetailScreen(start: Media, player: PlayController, open: (Media) -> Unit, ba
                                     else if (last != null) player.playEpisode(m, last.season, last.episode + 1, "")
                                     else player.playEpisode(m, d?.seasons?.firstOrNull()?.number ?: 1, 1, episodes.firstOrNull()?.name ?: "")
                                 }
+                                if (last != null && !last.finished)
+                                    MambaButton("Ver ahora", Icons.Filled.Search) { player.playEpisode(m, last.season, last.episode, last.epTitle) }
                             }
                             det?.trailerKey?.let { k -> MambaButton("Tráiler", Icons.Filled.Movie) { openTrailer(ctx, k) } }
                             val inList = Store.inList(m)
