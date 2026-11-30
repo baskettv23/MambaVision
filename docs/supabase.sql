@@ -64,6 +64,10 @@ create table if not exists public.panel_settings (
 );
 insert into public.panel_settings(id) values (1) on conflict do nothing;
 
+-- Lista que recibe la app al activar el código (Xtream / M3U / add-ons / TMDB)
+alter table public.clients        add column if not exists config jsonb not null default '{}';
+alter table public.panel_settings add column if not exists config jsonb not null default '{}';
+
 -- ---------- Ayudantes ----------
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
@@ -236,6 +240,22 @@ begin
          reseller_demos_per_day = greatest(0, p_per_day), message = coalesce(p_message,'') where id = 1;
 end $$;
 
+-- Lista propia de un cliente (sus datos de Xtream, su M3U…). Vacío = usa la lista general.
+create or replace function public.set_client_config(p_id uuid, p_config jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare c clients := own_client(p_id);
+begin
+  update clients set config = coalesce(p_config, '{}'::jsonb) where id = c.id;
+end $$;
+
+-- Lista general: la reciben todos los clientes (lo que el cliente tenga propio la reemplaza)
+create or replace function public.save_default_config(p_config jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'Solo el admin'; end if;
+  update panel_settings set config = coalesce(p_config, '{}'::jsonb) where id = 1;
+end $$;
+
 -- ---------- Lo que llama la APP (sin login) ----------
 create or replace function public.validate_token(p_token text, p_device text, p_device_name text default '')
 returns json language plpgsql security definer set search_path = public as $$
@@ -269,7 +289,8 @@ begin
     insert into client_devices(client_id, device_id, device_name) values (c.id, p_device, left(coalesce(p_device_name,''), 60));
   end if;
   return json_build_object('ok', true, 'token', c.token, 'name', c.name, 'demo', c.is_demo,
-    'expires', (extract(epoch from c.expires_at) * 1000)::bigint, 'message', s.message);
+    'expires', (extract(epoch from c.expires_at) * 1000)::bigint, 'message', s.message,
+    'config', s.config || c.config);
 end $$;
 
 create or replace function public.request_demo(p_device text, p_device_name text default '')
@@ -293,7 +314,8 @@ begin
   returning * into c;
   insert into client_devices(client_id, device_id, device_name) values (c.id, p_device, left(coalesce(p_device_name,''), 60));
   return json_build_object('ok', true, 'token', c.token, 'name', c.name, 'demo', true,
-    'expires', (extract(epoch from c.expires_at) * 1000)::bigint, 'message', s.message);
+    'expires', (extract(epoch from c.expires_at) * 1000)::bigint, 'message', s.message,
+    'config', s.config);
 end $$;
 
 -- ---------- Seguridad (RLS) ----------
@@ -335,5 +357,7 @@ grant execute on function public.delete_client(uuid)                to authentic
 grant execute on function public.set_user_active(uuid, boolean)     to authenticated;
 grant execute on function public.add_credits(uuid, int, text)       to authenticated;
 grant execute on function public.save_settings(int, boolean, int, text) to authenticated;
+grant execute on function public.set_client_config(uuid, jsonb)     to authenticated;
+grant execute on function public.save_default_config(jsonb)         to authenticated;
 revoke execute on function public.gen_token(), public.panel_me(), public.own_client(uuid),
   public.charge(public.panel_users, int, text) from authenticated;

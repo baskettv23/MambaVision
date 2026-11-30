@@ -86,6 +86,10 @@ fun SettingsScreen() {
                         Text("Conseguir key gratis en themoviedb.org", color = C.gold)
                     }
                     Label("Video (tu proveedor)")
+                    if (com.baskettv23.mambavision.core.License.managed) {
+                        Text("Tu lista ya viene configurada con tu código. No tienes que poner nada.", color = C.green, fontSize = 14.sp,
+                            modifier = Modifier.padding(vertical = 6.dp))
+                    } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                         Chip("Xtream Codes", Store.sourceType == "xtream") { Store.sourceType = "xtream" }
                         Chip("Lista M3U", Store.sourceType == "m3u") { Store.sourceType = "m3u" }
@@ -96,6 +100,7 @@ fun SettingsScreen() {
                         Field("Contraseña", Store.xtPass, password = true) { Store.xtPass = it }
                     } else {
                         Field("URL de la lista M3U (películas/series)", Store.m3uUrl) { Store.m3uUrl = it }
+                    }
                     }
                     Text("Los add-ons .json se manejan en la pestaña Add-ons.", color = C.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(10.dp))

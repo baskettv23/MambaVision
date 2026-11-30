@@ -159,6 +159,45 @@ function shareText(c) {
   return `MambaVision\nTu código: ${c.token}\nVence: ${fdate(c.expires_at)}\nEquipos: ${c.max_devices}\n\nAbre la app y escribe el código en la pantalla de activación.`;
 }
 
+/* ---------- formulario de lista (Xtream / M3U / add-ons) ---------- */
+function srcForm(px, cfg, withTmdb) {
+  cfg = cfg || {};
+  const t = cfg.srcType || (cfg.m3u ? 'm3u' : cfg.xtHost ? 'xtream' : '');
+  return `${withTmdb ? `<label for="${px}-tmdb">API key de TMDB (pósters y sinopsis)</label><input id="${px}-tmdb" value="${esc(cfg.tmdb)}" autocomplete="off">` : ''}
+    <label for="${px}-type">Tipo de lista</label>
+    <select id="${px}-type"><option value="">${withTmdb ? 'Ninguna' : 'Usar la lista general'}</option>
+      <option value="xtream" ${t === 'xtream' ? 'selected' : ''}>Xtream Codes</option><option value="m3u" ${t === 'm3u' ? 'selected' : ''}>Lista M3U</option></select>
+    <div id="${px}-xt" class="${t === 'xtream' ? '' : 'hide'}">
+      <label for="${px}-host">Servidor (http://dominio:puerto)</label><input id="${px}-host" value="${esc(cfg.xtHost)}" autocomplete="off" autocapitalize="none">
+      <label for="${px}-user">Usuario</label><input id="${px}-user" value="${esc(cfg.xtUser)}" autocomplete="off" autocapitalize="none">
+      <label for="${px}-pass">Contraseña</label><input id="${px}-pass" value="${esc(cfg.xtPass)}" autocomplete="off" autocapitalize="none">
+    </div>
+    <div id="${px}-m3" class="${t === 'm3u' ? '' : 'hide'}">
+      <label for="${px}-m3u">URL de la lista M3U</label><input id="${px}-m3u" value="${esc(cfg.m3u)}" autocomplete="off" autocapitalize="none">
+    </div>
+    <label for="${px}-add">Add-ons .json (uno por línea, opcional)</label><textarea id="${px}-add" autocapitalize="none">${esc(cfg.addonUrls)}</textarea>`;
+}
+function bindSrc(px) {
+  const sel = $(px + '-type'); if (!sel) return;
+  sel.onchange = () => { $(px + '-xt').classList.toggle('hide', sel.value !== 'xtream'); $(px + '-m3').classList.toggle('hide', sel.value !== 'm3u'); };
+}
+function readSrc(px) {
+  const v = id => ($(px + '-' + id)?.value || '').trim(), o = {}, t = v('type');
+  if (v('tmdb')) o.tmdb = v('tmdb');
+  if (t === 'xtream') {
+    if (!/^https?:\/\//i.test(v('host')) || !v('user')) throw new Error('Pon el servidor (con http://) y el usuario');
+    Object.assign(o, { srcType: 'xtream', xtHost: v('host'), xtUser: v('user'), xtPass: v('pass') });
+  }
+  if (t === 'm3u') {
+    if (!/^https?:\/\//i.test(v('m3u'))) throw new Error('La URL de la lista debe empezar con http');
+    Object.assign(o, { srcType: 'm3u', m3u: v('m3u') });
+  }
+  const adds = v('add').split(/\s+/).filter(x => /^(https?|stremio):\/\//i.test(x));
+  if (adds.length) o.addonUrls = adds.join('\n');
+  return o;
+}
+const hasSrc = cfg => cfg && (cfg.xtHost || cfg.m3u);
+
 /* ---------- arranque ---------- */
 function boot() {
   if (!cfg) { show('v-setup'); return; }
@@ -301,6 +340,12 @@ function settingsView() {
       <div class="sw"><span>Botón "Probar gratis" en la app<br><span class="mut small">Una demo por equipo</span></span><input id="st-a" type="checkbox" ${settings.app_demos ? 'checked' : ''}></div>
       <label for="st-m">Mensaje que ven los clientes al abrir la app</label><textarea id="st-m" placeholder="Ej: Escríbenos por WhatsApp para renovar">${esc(settings.message || '')}</textarea>
       <button class="btn gold full" style="margin-top:14px" data-act="savesettings">Guardar</button>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <b>Lista general</b>
+      <p class="mut small" style="margin:4px 0 0">La app la recibe sola al activar el código. Si a un cliente le pones lista propia, esa manda.</p>
+      ${srcForm('g', settings.config, true)}
+      <button class="btn gold full" style="margin-top:14px" data-act="saveconfig">Guardar lista general</button>
     </div>` : ''}
     <h2>Movimientos de créditos</h2>
     <div class="list">${logs.length ? logs.map(l => `<div class="card item" style="cursor:default">
@@ -326,12 +371,14 @@ function bindPage() {
     if (a === 'demo') run(t, async () => { const c = await rpc('create_demo', { p_name: 'Demo' }); await load(); openClient(c.id, true); });
     if (a === 'seller') newSeller();
     if (a === 'logout') run(t, async () => { await sb.auth.signOut(); me = null; loginView(); });
+    if (a === 'saveconfig') run(t, async () => { await rpc('save_default_config', { p_config: readSrc('g') }); await load(); toast('Lista general guardada'); });
     if (a === 'savesettings') run(t, async () => {
       await rpc('save_settings', { p_demo_hours: +$('st-h').value || 24, p_app_demos: $('st-a').checked, p_per_day: +$('st-d').value || 0, p_message: $('st-m').value });
       await load(); toast('Guardado');
     });
   };
   p.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('[data-open],[data-seller]')) e.target.click(); };
+  bindSrc('g');
   const q = $('q');
   if (q) q.oninput = () => { query = q.value; const pos = q.selectionStart; render(); const n = $('q'); n.focus(); n.setSelectionRange(pos, pos); };
 }
@@ -352,13 +399,17 @@ function newClient() {
     <label>Tiempo</label><div class="chips" id="n-m">${[1,3,6,12].map(m => `<button class="chip ${m === 1 ? 'on' : ''}" data-m="${m}">${m} mes${m > 1 ? 'es' : ''}</button>`).join('')}</div>
     <label for="n-dev">Equipos a la vez</label><select id="n-dev">${[1,2,3,4,5].map(n => `<option value="${n}">${n}</option>`).join('')}</select>
     <label for="n-note">Nota (opcional)</label><input id="n-note" placeholder="Teléfono, forma de pago…">
+    <details style="margin-top:12px"><summary class="mut" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Lista propia de este cliente (opcional)</summary>${srcForm('n', {}, false)}</details>
     <button class="btn gold full" style="margin-top:16px" id="n-go">Crear · 1 crédito</button>`);
+  bindSrc('n');
   $('n-m').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; months = +b.dataset.m;
     for (const x of $('n-m').children) x.classList.toggle('on', x === b);
     $('n-go').textContent = `Crear · ${months} crédito${months > 1 ? 's' : ''}`; };
   $('n-go').onclick = e => run(e.currentTarget, async () => {
     const name = $('n-name').value.trim(); if (!name) throw new Error('Ponle un nombre');
+    const cfg = readSrc('n');
     const c = await rpc('create_client', { p_name: name, p_months: months, p_devices: +$('n-dev').value, p_note: $('n-note').value.trim() });
+    if (Object.keys(cfg).length) await rpc('set_client_config', { p_id: c.id, p_config: cfg });
     await load(); openClient(c.id, true);
   });
   $('n-name').focus();
@@ -384,6 +435,11 @@ function openClient(id, fresh) {
     <div class="list">${devs.length ? devs.map(d => `<div class="card" style="padding:12px"><b>${esc(d.device_name || 'Equipo')}</b>
       <div class="mut small tok">${esc(d.device_id)}</div><div class="mut small">Última vez: ${fdt(d.last_seen)}</div></div>`).join('')
       : '<div class="mut small">Ninguno todavía. Se registra cuando el cliente pone el código.</div>'}</div>
+    <details style="margin-top:14px"><summary class="mut" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Lista: ${hasSrc(c.config) ? 'propia de este cliente' : 'la general'}</summary>
+      ${srcForm('cc', c.config, false)}
+      <button class="btn full" style="margin-top:10px" id="cc-go">Guardar lista</button>
+      <p class="mut small">La app la recibe la próxima vez que abra (o en unas horas si ya está abierta).</p>
+    </details>
     <details style="margin-top:14px"><summary class="mut" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Editar datos</summary>
       <label for="e-name">Nombre</label><input id="e-name" value="${esc(c.name)}">
       <label for="e-note">Nota</label><input id="e-note" value="${esc(c.note)}">
@@ -396,6 +452,8 @@ function openClient(id, fresh) {
     </div>
     <button class="btn red full" style="margin-top:10px" id="c-del">Borrar cliente</button>`);
   const again = async () => { await load(); openClient(id); };
+  bindSrc('cc');
+  $('cc-go').onclick = e => run(e.currentTarget, async () => { await rpc('set_client_config', { p_id: id, p_config: readSrc('cc') }); toast('Lista guardada'); await again(); });
   $('c-copy').onclick = () => copy(c.token);
   $('c-wa').onclick = () => { location.href = 'https://wa.me/?text=' + encodeURIComponent(shareText(c)); };
   $('c-ren').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return;

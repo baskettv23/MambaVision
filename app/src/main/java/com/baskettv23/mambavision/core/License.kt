@@ -6,11 +6,16 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.baskettv23.mambavision.data.Addons
+import com.baskettv23.mambavision.data.Source
 import org.json.JSONObject
 
 /**
@@ -35,11 +40,14 @@ object License {
     }
 
     private lateinit var sp: SharedPreferences
+    private val bg = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     var state by mutableStateOf<State>(State.Ok); private set
     var token by mutableStateOf(""); private set
     var expires by mutableStateOf(0L); private set
     var demo by mutableStateOf(false); private set
     var message by mutableStateOf(""); private set
+    /** La lista (Xtream/M3U) vino del panel: no se enseña ni se edita en Ajustes. */
+    var managed by mutableStateOf(false); private set
     private var lastOk = 0L
 
     fun init(ctx: Context) {
@@ -49,6 +57,7 @@ object License {
         demo = sp.getBoolean("demo", false)
         message = sp.getString("message", "") ?: ""
         lastOk = sp.getLong("lastOk", 0)
+        managed = sp.getBoolean("managed", false)
         state = when {
             !enabled -> State.Ok
             token.isBlank() -> State.Locked("")
@@ -90,7 +99,26 @@ object License {
 
     private fun deviceName() = listOf(Build.MANUFACTURER, Build.MODEL).joinToString(" ").trim().take(60)
 
-    private fun accept(o: JSONObject) {
+    /**
+     * Aplica la lista que manda el panel (solo si cambió desde la última vez).
+     * Mismas llaves que "Pasar al TV": tmdb, srcType, xtHost, xtUser, xtPass, m3u, addonUrls.
+     */
+    private suspend fun applyConfig(cfg: JSONObject?) {
+        if (cfg == null || cfg.length() == 0) return
+        val sig = cfg.toString()
+        if (sig == sp.getString("cfg", null)) return
+        withContext(Dispatchers.Main) {
+            Store.importAll(JSONObject(sig).apply { remove("addonUrls") })
+        }
+        val urls = cfg.optString("addonUrls").lines().map { it.trim() }.filter { it.isNotBlank() }
+        for (u in urls) runCatching { withContext(Dispatchers.Main) { Addons.install(u) } }
+        managed = cfg.optString("xtHost").isNotBlank() || cfg.optString("m3u").isNotBlank()
+        sp.edit().putString("cfg", sig).putBoolean("managed", managed).apply()
+        if (Store.hasSource) bg.launch { runCatching { Source.load(force = true) } }
+    }
+
+    private suspend fun accept(o: JSONObject) {
+        runCatching { applyConfig(o.optJSONObject("config")) }
         token = o.optString("token", token)
         expires = o.optLong("expires")
         demo = o.optBoolean("demo")
@@ -129,6 +157,10 @@ object License {
     /** Para "Cambiar código" en Ajustes. */
     fun logout() {
         token = ""; expires = 0; lastOk = 0
+        if (managed) { // la lista era del vendedor: no se queda en el equipo
+            Store.xtHost = ""; Store.xtUser = ""; Store.xtPass = ""; Store.m3uUrl = ""; Store.saveSettings()
+        }
+        managed = false
         sp.edit().clear().apply()
         state = State.Locked("")
     }
