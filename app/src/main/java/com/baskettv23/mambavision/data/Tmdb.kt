@@ -159,6 +159,25 @@ object Tmdb {
 
     suspend fun byId(id: Int, type: String): Media? = runCatching { parse(get("/$type/$id"), type) }.getOrNull()
 
+    /** Busca una saga (colección) por nombre: la primera cuyo nombre contenga lo buscado. */
+    suspend fun searchCollection(name: String): Saga? {
+        val enc = URLEncoder.encode(name, "UTF-8")
+        val r = get("/search/collection", "query=$enc").optJSONArray("results") ?: return null
+        val all = (0 until r.length()).map { r.getJSONObject(it) }
+        val o = all.firstOrNull { it.optString("original_name").contains(name, true) || it.optString("name").contains(name, true) } ?: all.firstOrNull() ?: return null
+        return Saga(o.optInt("id"), o.optString("name"), img(o.optString("poster_path"), "w342"), img(o.optString("backdrop_path"), "w780"))
+    }
+
+    /** Películas de la saga en orden de estreno. */
+    suspend fun collection(s: Saga): SagaDetail {
+        val o = get("/collection/${s.id}")
+        val parts = o.optJSONArray("parts")
+        val movies = parts?.let { a -> (0 until a.length()).mapNotNull { parse(a.getJSONObject(it), "movie") } } ?: emptyList()
+        val sorted = movies.sortedWith(compareBy({ it.year.ifBlank { "9999" } }, { it.title }))
+        return SagaDetail(s.copy(name = o.optString("name", s.name), backdrop = img(o.optString("backdrop_path"), "w1280") ?: s.backdrop),
+            o.optString("overview"), sorted)
+    }
+
     suspend fun imdbId(m: Media): String? = runCatching {
         get("/${m.type}/${m.id}/external_ids").optString("imdb_id").takeIf { it.startsWith("tt") }
     }.getOrNull()

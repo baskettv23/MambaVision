@@ -68,8 +68,13 @@ fun Root(onExit: () -> Unit) {
     val player = remember { PlayController(ctx.applicationContext, scope) { stack.clear(); tab = Tab.Profile } }
     val open: (Media) -> Unit = { stack.add(it) }
 
-    BackHandler(enabled = stack.isNotEmpty() || tab != Tab.Home) {
-        if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else tab = Tab.Home
+    val saga = com.baskettv23.mambavision.data.Sagas.opened
+    BackHandler(enabled = stack.isNotEmpty() || saga != null || tab != Tab.Home) {
+        when {
+            stack.isNotEmpty() -> stack.removeAt(stack.lastIndex)
+            saga != null -> com.baskettv23.mambavision.data.Sagas.opened = null
+            else -> tab = Tab.Home
+        }
     }
 
     var menuOpen by remember { mutableStateOf(false) }
@@ -92,6 +97,8 @@ fun Root(onExit: () -> Unit) {
         val detail = stack.lastOrNull()
         if (detail != null) {
             key(detail.type, detail.id) { DetailScreen(detail, player, open) { stack.removeAt(stack.lastIndex) } }
+        } else if (saga != null) {
+            key(saga.id) { SagaScreen(saga, open) { com.baskettv23.mambavision.data.Sagas.opened = null } }
         } else {
             Box(Modifier.fillMaxSize().padding(start = RAIL_W.dp)) {
                 when (tab) {

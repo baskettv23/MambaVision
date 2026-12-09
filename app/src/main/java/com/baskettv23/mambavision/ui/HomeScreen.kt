@@ -101,6 +101,7 @@ fun HomeScreen(player: PlayController, open: (Media) -> Unit, goProfile: () -> U
             item { ContinueRow(Store.history.filter { !it.finished && it.position > 0 }.take(15), player::resume) }
             item { Top10Row("Top 10 películas de la semana", d.top, open) }
             item { MarvelRow(open) }
+            item { SagasRow() }
             // catálogos de tus add-ons (se pueden quitar de Inicio con el ícono 🏠 en Add-ons)
             Store.addons.toList().filter { Store.onHome(it.url) }.forEach { a ->
                 a.catalogs.forEach { c -> item(key = "home-${a.url}-${c.type}-${c.id}") { CatalogRow(a, c, openAddon) } }
