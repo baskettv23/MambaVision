@@ -175,6 +175,8 @@ private fun CollectionsPanel() {
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var remove by remember { mutableStateOf<com.baskettv23.mambavision.data.Collection?>(null) }
+    var ownPicker by remember { mutableStateOf(false) }
+    val tv = isTv()
 
     fun doImport(load: suspend () -> String) {
         busy = true; msg = null
@@ -209,8 +211,13 @@ private fun CollectionsPanel() {
         }
         Spacer(Modifier.height(8.dp))
         if (!busy) MambaButton("Escoger archivo .json", Icons.Outlined.FolderOpen) {
-            runCatching { picker.launch(arrayOf("application/json", "text/plain", "*/*")) }
-                .onFailure { msg = false to "Este equipo no tiene selector de archivos. Usa la dirección." }
+            // en la TV no hay selector de archivos del sistema: usamos el nuestro
+            if (tv) ownPicker = true
+            else runCatching { picker.launch(arrayOf("application/json", "text/plain", "*/*")) }.onFailure { ownPicker = true }
+        }
+        if (ownPicker) JsonFilePicker(close = { ownPicker = false }) { f ->
+            ownPicker = false
+            doImport { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { f.readText() } }
         }
         msg?.let { (ok, t) -> Text(t, color = if (ok) C.green else C.red, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         com.baskettv23.mambavision.data.Collections.list.toList().forEach { c ->
