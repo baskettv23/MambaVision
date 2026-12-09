@@ -176,6 +176,7 @@ private fun CollectionsPanel() {
     var msg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var remove by remember { mutableStateOf<com.baskettv23.mambavision.data.Collection?>(null) }
     var ownPicker by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<String?>(null) }
     val tv = isTv()
 
     fun doImport(load: suspend () -> String) {
@@ -223,19 +224,63 @@ private fun CollectionsPanel() {
         com.baskettv23.mambavision.data.Collections.list.toList().forEach { c ->
             Row(Modifier.padding(top = 10.dp).fillMaxWidth().background(C.card, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).focusClick { editing = c.id }.padding(4.dp)) {
                     Text(c.title, color = C.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${c.folders.size} filas", color = C.muted, fontSize = 12.sp)
+                    Text("${c.folders.size} filas · OK para ver y editar", color = C.muted, fontSize = 12.sp)
                 }
+                IconButton({ editing = c.id }) { Icon(Icons.Outlined.Edit, "Ver filas", tint = C.gold) }
+                IconButton({ com.baskettv23.mambavision.data.Collections.moveCollection(c, true); clearHomeCache() }) { Icon(Icons.Outlined.KeyboardArrowUp, "Subir", tint = C.muted) }
+                IconButton({ com.baskettv23.mambavision.data.Collections.moveCollection(c, false); clearHomeCache() }) { Icon(Icons.Outlined.KeyboardArrowDown, "Bajar", tint = C.muted) }
                 IconButton({ remove = c }) { Icon(Icons.Outlined.Delete, "Quitar", tint = C.red) }
             }
         }
     }
 
+    editing?.let { id ->
+        val c = com.baskettv23.mambavision.data.Collections.list.firstOrNull { it.id == id }
+        if (c == null) editing = null else FoldersDialog(c) { editing = null; clearHomeCache() }
+    }
     remove?.let { c ->
         AlertDialog(onDismissRequest = { remove = null }, containerColor = C.surface,
             title = { Text("Quitar colección", color = C.text) }, text = { Text("¿Quitar \"${c.title}\"?", color = C.muted) },
             confirmButton = { TextButton({ com.baskettv23.mambavision.data.Collections.remove(c); clearHomeCache(); remove = null }) { Text("Quitar", color = C.red) } },
             dismissButton = { TextButton({ remove = null }) { Text("Cancelar", color = C.muted) } })
+    }
+}
+
+/** Ver las filas de una colección: subir, bajar, renombrar y quitar las que no quieras. */
+@Composable
+private fun FoldersDialog(c: com.baskettv23.mambavision.data.Collection, close: () -> Unit) {
+    val col = com.baskettv23.mambavision.data.Collections
+    var renaming by remember { mutableStateOf<Int?>(null) }
+    var newName by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = close, containerColor = C.surface,
+        title = { Text("${c.title} · ${c.folders.size} filas", color = C.text) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(c.folders.size, key = { c.folders[it].id + it }) { i ->
+                    val f = c.folders[i]
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(C.card, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("${i + 1}", color = C.gold, fontWeight = FontWeight.Black, fontSize = 14.sp, modifier = Modifier.width(30.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(f.title, color = C.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${f.sources.size} fuente(s)", color = C.muted, fontSize = 11.sp)
+                        }
+                        IconButton({ col.moveFolder(c, i, true) }) { Icon(Icons.Outlined.KeyboardArrowUp, "Subir", tint = C.text) }
+                        IconButton({ col.moveFolder(c, i, false) }) { Icon(Icons.Outlined.KeyboardArrowDown, "Bajar", tint = C.text) }
+                        IconButton({ renaming = i; newName = f.title }) { Icon(Icons.Outlined.Edit, "Renombrar", tint = C.gold) }
+                        IconButton({ col.removeFolder(c, i) }) { Icon(Icons.Outlined.Delete, "Quitar", tint = C.red) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(close) { Text("Listo", color = C.gold) } })
+    renaming?.let { i ->
+        AlertDialog(onDismissRequest = { renaming = null }, containerColor = C.surface,
+            title = { Text("Nombre de la fila", color = C.text) },
+            text = { TvTextField(newName, { newName = it }, Modifier.fillMaxWidth(), label = "Nombre") },
+            confirmButton = { TextButton({ col.renameFolder(c, i, newName); renaming = null }) { Text("Guardar", color = C.gold) } },
+            dismissButton = { TextButton({ renaming = null }) { Text("Cancelar", color = C.muted) } })
     }
 }

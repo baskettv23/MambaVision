@@ -41,6 +41,24 @@ object Collections {
     }
 
     fun remove(c: Collection) { list.removeAll { it.id == c.id }; save() }
+
+    // ---------- editar las filas de una colección ----------
+    private fun update(c: Collection, change: (MutableList<ColFolder>) -> Unit) {
+        val i = list.indexOfFirst { it.id == c.id }; if (i < 0) return
+        val f = list[i].folders.toMutableList(); change(f)
+        list[i] = list[i].copy(folders = f); save()
+    }
+    fun removeFolder(c: Collection, idx: Int) = update(c) { if (idx in it.indices) it.removeAt(idx) }
+    fun moveFolder(c: Collection, idx: Int, up: Boolean) = update(c) {
+        val j = if (up) idx - 1 else idx + 1
+        if (idx in it.indices && j in it.indices) { val t = it[idx]; it[idx] = it[j]; it[j] = t }
+    }
+    fun renameFolder(c: Collection, idx: Int, title: String) = update(c) { if (idx in it.indices && title.isNotBlank()) it[idx] = it[idx].copy(title = title.trim()) }
+    fun moveCollection(c: Collection, up: Boolean) {
+        val i = list.indexOfFirst { it.id == c.id }; val j = if (up) i - 1 else i + 1
+        if (i < 0 || j !in list.indices) return
+        val t = list[i]; list[i] = list[j]; list[j] = t; save()
+    }
     fun clear() { list.clear(); save(); cache.clear() }
 
     /** Para "Pasar al TV". */
