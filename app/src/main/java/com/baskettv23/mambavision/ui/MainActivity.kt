@@ -39,15 +39,16 @@ import com.baskettv23.mambavision.BuildConfig
 import com.baskettv23.mambavision.R
 import com.baskettv23.mambavision.data.Media
 
-enum class Tab(val title: String, val icon: ImageVector) {
-    Home("Inicio", Icons.Outlined.Home),
-    Movies("Películas", Icons.Outlined.Movie),
-    Series("Series", Icons.Outlined.Tv),
-    Search("Buscar", Icons.Outlined.Search),
-    Lists("Listas", Icons.Outlined.PlaylistPlay),
-    Addons("Add-ons", Icons.Outlined.Extension),
-    Profile("Perfil", Icons.Outlined.Person),
-    Settings("Ajustes", Icons.Outlined.Settings),
+/** Cada sección del menú con su propio color. */
+enum class Tab(val title: String, val icon: ImageVector, val color: Color) {
+    Home("Inicio", Icons.Outlined.Home, Color(0xFFFFB020)),
+    Movies("Películas", Icons.Outlined.Movie, Color(0xFFFF4D5E)),
+    Series("Series", Icons.Outlined.Tv, Color(0xFF4C8DFF)),
+    Search("Buscar", Icons.Outlined.Search, Color(0xFF22D3EE)),
+    Lists("Listas", Icons.Outlined.PlaylistPlay, Color(0xFF3CCB6A)),
+    Addons("Add-ons", Icons.Outlined.Extension, Color(0xFFA472FF)),
+    Profile("Perfil", Icons.Outlined.Person, Color(0xFFFF6FB5)),
+    Settings("Ajustes", Icons.Outlined.Settings, Color(0xFFB8C4D9)),
 }
 
 class MainActivity : ComponentActivity() {
@@ -196,9 +197,9 @@ fun SideMenu(tab: Tab, open: Boolean, setOpen: (Boolean) -> Unit, onTab: (Tab) -
         }
         Spacer(Modifier.height(10.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Tab.entries.forEach { t -> MenuItem(t.icon, t.title, t == tab, expanded, { focusCount += if (it) 1 else -1 }) { onTab(t) } }
+            Tab.entries.forEach { t -> MenuItem(t.icon, t.title, t == tab, expanded, { focusCount += if (it) 1 else -1 }, t.color) { onTab(t) } }
         }
-        MenuItem(Icons.Outlined.PowerSettingsNew, "Salir", false, expanded, { focusCount += if (it) 1 else -1 }, onExit)
+        MenuItem(Icons.Outlined.PowerSettingsNew, "Salir", false, expanded, { focusCount += if (it) 1 else -1 }, Color(0xFFFF4D5E), onExit)
         if (expanded) Text("v${BuildConfig.VERSION_NAME}", color = C.muted, fontSize = 11.sp, modifier = Modifier.padding(start = 14.dp, top = 4.dp))
         val lic = com.baskettv23.mambavision.core.License.label
         if (expanded && lic.isNotBlank()) Text(lic, color = C.gold, fontSize = 11.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 14.dp, top = 2.dp))
@@ -206,23 +207,23 @@ fun SideMenu(tab: Tab, open: Boolean, setOpen: (Boolean) -> Unit, onTab: (Tab) -
 }
 
 @Composable
-private fun MenuItem(icon: ImageVector, label: String, selected: Boolean, expanded: Boolean, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
+private fun MenuItem(icon: ImageVector, label: String, selected: Boolean, expanded: Boolean, onFocus: (Boolean) -> Unit, color: Color, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(22.dp)
     Row(
         Modifier.fillMaxWidth().height(46.dp)
             .onFocusChanged { if (it.isFocused != focused) { focused = it.isFocused; onFocus(it.isFocused) } }
             .clip(shape)
-            .background(when { selected -> C.gold.copy(alpha = .18f); focused -> Color(0xFF2A3244); else -> Color.Transparent })
-            .then(if (focused) Modifier.border(1.5.dp, C.gold, shape) else Modifier)
+            .background(when { selected -> color.copy(alpha = .22f); focused -> color.copy(alpha = .14f); else -> Color.Transparent })
+            .then(if (focused) Modifier.border(1.5.dp, color, shape) else Modifier)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, label, tint = if (selected) C.gold else C.muted, modifier = Modifier.size(24.dp))
+        Icon(icon, label, tint = if (selected || focused) color else color.copy(alpha = .75f), modifier = Modifier.size(24.dp))
         if (expanded) {
             Spacer(Modifier.width(14.dp))
-            Text(label, color = if (selected) C.text else C.muted, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            Text(label, color = if (selected || focused) color else C.muted, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 fontSize = 15.sp, maxLines = 1, softWrap = false)
         }
     }
