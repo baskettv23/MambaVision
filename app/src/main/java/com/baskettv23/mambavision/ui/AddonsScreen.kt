@@ -74,10 +74,8 @@ fun AddonsScreen(open: (Media) -> Unit) {
                     color = C.muted, fontSize = 13.sp, lineHeight = 18.sp)
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(url, { url = it; error = null }, singleLine = true, modifier = Modifier.weight(1f),
-                        placeholder = { Text("https://…/manifest.json") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.gold, unfocusedBorderColor = C.line, cursorColor = C.gold))
+                    TvTextField(url, { url = it; error = null }, modifier = Modifier.weight(1f),
+                        placeholder = "https://…/manifest.json", leadingIcon = { Icon(Icons.Outlined.Link, null) })
                     Spacer(Modifier.width(12.dp))
                     if (adding) CircularProgressIndicator(color = C.gold, modifier = Modifier.size(32.dp))
                     else MambaButton("Añadir", Icons.Filled.Add, primary = true) { add() }
@@ -199,10 +197,8 @@ private fun CollectionsPanel() {
             color = C.muted, fontSize = 12.sp, lineHeight = 17.sp)
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(url, { url = it; msg = null }, singleLine = true, modifier = Modifier.weight(1f),
-                placeholder = { Text("https://…/colecciones.json") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.gold, unfocusedBorderColor = C.line, cursorColor = C.gold))
+            TvTextField(url, { url = it; msg = null }, modifier = Modifier.weight(1f),
+                placeholder = "https://…/colecciones.json", leadingIcon = { Icon(Icons.Outlined.Link, null) })
             Spacer(Modifier.width(12.dp))
             if (busy) CircularProgressIndicator(color = C.gold, modifier = Modifier.size(32.dp))
             else MambaButton("Importar", Icons.Filled.Add, primary = true) { if (url.isNotBlank()) doImport { url } }

@@ -78,11 +78,7 @@ fun Stat(value: String, label: String, color: Color, modifier: Modifier) {
 
 @Composable
 fun Field(label: String, value: String, password: Boolean = false, onChange: (String) -> Unit) {
-    OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Uri),
-        shape = RoundedCornerShape(12.dp),
-        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.gold, unfocusedBorderColor = C.line, cursorColor = C.gold, focusedLabelColor = C.gold))
+    TvTextField(value, onChange, Modifier.fillMaxWidth().padding(vertical = 4.dp), label = label, password = password, keyboard = KeyboardType.Uri)
 }
 
 @Composable

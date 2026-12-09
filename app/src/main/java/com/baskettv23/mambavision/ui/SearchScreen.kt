@@ -74,10 +74,9 @@ fun SearchScreen(open: (Media) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                OutlinedTextField(q, { q = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Busca películas o series…") },
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) }, shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.gold, unfocusedBorderColor = C.line, cursorColor = C.gold))
+                TvTextField(q, { q = it }, modifier = Modifier.fillMaxWidth(),
+                    placeholder = "Busca películas o series…",
+                    leadingIcon = { Icon(Icons.Outlined.Search, null) })
                 Spacer(Modifier.height(6.dp))
                 Text(when {
                     !searching -> "Tendencias"

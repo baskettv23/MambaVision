@@ -84,10 +84,8 @@ fun ListsScreen(player: PlayController) {
                 }
                 error?.let { Text("No se pudo leer: $it", color = C.red, fontSize = 13.sp) }
                 if (cur != null && entries != null && entries!!.isNotEmpty()) {
-                    OutlinedTextField(query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        placeholder = { Text("Buscar en la lista…") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.gold, unfocusedBorderColor = C.line, cursorColor = C.gold))
+                    TvTextField(query, { query = it }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        placeholder = "Buscar en la lista…", leadingIcon = { Icon(Icons.Outlined.Search, null) })
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item { Chip("Todos", group == null) { group = null } }
