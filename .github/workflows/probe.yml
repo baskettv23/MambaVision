@@ -5,12 +5,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          U="https://nuvio.tv/community-collections/coleccion-completa-en-espa-ol-latino-por-nexoraunk"
-          curl -sL -A "Mozilla/5.0" "$U" -o page.html; wc -c page.html
-          grep -oE '(src|href)="[^"]+\.(js|mjs)[^"]*"' page.html | head -30
-          for s in $(grep -oE '(src|href)="[^"]+\.(js|mjs)[^"]*"' page.html | sed -E 's/^(src|href)="//; s/"$//' | head -30); do
-            case "$s" in http*) u="$s";; /*) u="https://nuvio.tv$s";; *) u="https://nuvio.tv/$s";; esac
-            curl -sL "$u" -o b.js
-            grep -oE '"[^"]{0,80}(community|collections|packs?|supabase\.co|/api/|/rest/v1|functions/v1)[^"]{0,120}"' b.js | sort -u | head -40 | sed "s|^|[$u] |"
+          B=https://nuvio.tv/_next/static/chunks
+          for f in "app/community-collections/%5Bid%5D/page-86af3e77fec12418.js" 1127-7e71959f1b1d6b06.js 5986-e0748b3e6d808a4a.js 5461-8a6c8e08957ed2ef.js 2003-4d49079d2c660279.js 3817-b410998aa2f12063.js; do
+            curl -sL "$B/$f" -o c.js; echo "=== $f $(wc -c < c.js)"
+            grep -oE '.{0,140}(community|ommunity_|_pack|packs|rpc/|from\(\"|\.from\()[^;]{0,160}' c.js | head -25
           done
-          grep -oE '"[^"]{0,60}(community|pack|supabase|/api/)[^"]{0,100}"' page.html | sort -u | head -40
+          curl -sL https://nuvio.tv/config.js | head -c 1500; echo
