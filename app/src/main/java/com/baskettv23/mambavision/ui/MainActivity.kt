@@ -74,6 +74,13 @@ fun Root(onExit: () -> Unit) {
 
     var menuOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { com.baskettv23.mambavision.data.Addons.refreshAll() } }
+    // add-ons que vienen puestos de fábrica (se añaden una sola vez; si lo quitas, no vuelve)
+    LaunchedEffect(Unit) {
+        val url = "https://mg.homelabx.qzz.io/manifest.json"
+        val st = com.baskettv23.mambavision.core.Store
+        if (st.addons.none { it.url == url } && st.once("addon_mg"))
+            runCatching { com.baskettv23.mambavision.data.Addons.install(url) }.onFailure { st.forgetOnce("addon_mg") }
+    }
     // carga tu Xtream/listas al abrir la app, así "Ver ahora" no tiene que esperar
     LaunchedEffect(Unit) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

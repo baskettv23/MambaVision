@@ -165,6 +165,13 @@ object Store {
     }
     fun clearList() { myList.clear(); saveList() }
 
+    /** true solo la primera vez que se pregunta por esa clave (para hacer algo una sola vez). */
+    fun once(key: String): Boolean {
+        if (sp.getBoolean("once_$key", false)) return false
+        sp.edit().putBoolean("once_$key", true).apply(); return true
+    }
+    fun forgetOnce(key: String) { sp.edit().remove("once_$key").apply() }
+
     // ---------- Pasar todo al TV ----------
     fun exportAll(): JSONObject = JSONObject()
         .put("tmdb", tmdbKey).put("srcType", sourceType).put("xtHost", xtHost).put("xtUser", xtUser).put("xtPass", xtPass)
