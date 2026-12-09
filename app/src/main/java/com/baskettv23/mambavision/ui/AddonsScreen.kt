@@ -112,6 +112,10 @@ fun AddonsScreen(open: (Media) -> Unit) {
                     testing = a.url
                     scope.launch { val r = Addons.test(a); testing = null; testResult = a.name to r }
                 }) { Icon(Icons.Outlined.NetworkCheck, "Probar", tint = C.gold) }
+                if (a.catalogs.isNotEmpty()) IconButton({ Store.toggleHome(a.url) }) {
+                    Icon(Icons.Outlined.Home, if (Store.onHome(a.url)) "Quitar de Inicio" else "Mostrar en Inicio",
+                        tint = if (Store.onHome(a.url)) C.gold else C.muted.copy(alpha = .4f))
+                }
                 IconButton({ Store.moveAddon(a, true) }) { Icon(Icons.Outlined.KeyboardArrowUp, "Subir", tint = C.muted) }
                 IconButton({ Store.moveAddon(a, false) }) { Icon(Icons.Outlined.KeyboardArrowDown, "Bajar", tint = C.muted) }
                 IconButton({ remove = a }) { Icon(Icons.Outlined.Delete, "Quitar", tint = C.red) }
@@ -141,7 +145,7 @@ fun AddonsScreen(open: (Media) -> Unit) {
 }
 
 @Composable
-private fun CatalogRow(a: Addon, c: AddonCatalog, onOpen: (AddonItem) -> Unit) {
+fun CatalogRow(a: Addon, c: AddonCatalog, onOpen: (AddonItem) -> Unit) {
     var items by remember { mutableStateOf<List<AddonItem>?>(null) }
     LaunchedEffect(a.url, c.id, c.type) { items = runCatching { Addons.catalog(a, c).distinctBy { it.id + it.type } }.getOrDefault(emptyList()) }
     val list = items

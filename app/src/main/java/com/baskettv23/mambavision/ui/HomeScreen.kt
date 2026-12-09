@@ -83,6 +83,14 @@ fun HomeScreen(player: PlayController, open: (Media) -> Unit, goProfile: () -> U
 
     val d = data
     val homeList = androidx.compose.foundation.lazy.rememberLazyListState()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val openAddon: (com.baskettv23.mambavision.data.AddonItem) -> Unit = { item ->
+        scope.launch {
+            val m = runCatching { com.baskettv23.mambavision.data.Addons.resolve(item) }.getOrNull()
+            if (m != null) open(m) else android.widget.Toast.makeText(ctx, "No encontré la ficha de \"${item.name}\"", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     when {
         d == null && error != null -> Box(Modifier.fillMaxSize().padding(top = 30.dp)) {
             Message("No se pudo cargar", "Revisa tu internet o tu API key de TMDB.\n${error ?: ""}", "Reintentar") { reload++ }
@@ -93,6 +101,10 @@ fun HomeScreen(player: PlayController, open: (Media) -> Unit, goProfile: () -> U
             item { ContinueRow(Store.history.filter { !it.finished && it.position > 0 }.take(15), player::resume) }
             item { Top10Row("Top 10 películas de la semana", d.top, open) }
             item { MarvelRow(open) }
+            // catálogos de tus add-ons (se pueden quitar de Inicio con el ícono 🏠 en Add-ons)
+            Store.addons.toList().filter { Store.onHome(it.url) }.forEach { a ->
+                a.catalogs.forEach { c -> item(key = "home-${a.url}-${c.type}-${c.id}") { CatalogRow(a, c, openAddon) } }
+            }
             item { PosterRow("Mi lista", Store.myList.toList(), open) }
             item { PosterRow("Series aclamadas", d.acclaimed, open) }
             item { PosterRow("Estrenos en cines", d.nowPlaying, open) }

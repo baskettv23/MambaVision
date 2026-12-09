@@ -69,6 +69,8 @@ object Store {
     val myList = mutableStateListOf<Media>()
     val history = mutableStateListOf<WatchEntry>()
     val m3uLists = mutableStateListOf<M3uList>()
+    /** Add-ons cuyos catálogos NO se enseñan en Inicio. */
+    val addonsOffHome = mutableStateListOf<String>()
     val addons = mutableStateListOf<Addon>()
 
     val qualities = listOf("Auto", "4K", "1080p", "720p")
@@ -107,6 +109,10 @@ object Store {
         runCatching {
             val a = JSONArray(sp.getString("m3uLists", "[]"))
             for (i in 0 until a.length()) a.getJSONObject(i).let { m3uLists += M3uList(it.optString("name"), it.optString("url")) }
+        }
+        runCatching {
+            val a = JSONArray(sp.getString("addonsOffHome", "[]"))
+            for (i in 0 until a.length()) addonsOffHome += a.optString(i)
         }
         val raw = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "mamba"
         val h = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
@@ -164,6 +170,12 @@ object Store {
         saveList()
     }
     fun clearList() { myList.clear(); saveList() }
+
+    fun onHome(url: String) = url !in addonsOffHome
+    fun toggleHome(url: String) {
+        if (url in addonsOffHome) addonsOffHome.remove(url) else addonsOffHome.add(url)
+        sp.edit().putString("addonsOffHome", JSONArray(addonsOffHome.toList()).toString()).apply()
+    }
 
     /** true solo la primera vez que se pregunta por esa clave (para hacer algo una sola vez). */
     fun once(key: String): Boolean {
