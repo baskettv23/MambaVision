@@ -103,9 +103,18 @@ fun NumberedRow(title: String, items: List<Media>, badge: String, onOpen: (Media
     LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         itemsIndexed(items, key = { _, m -> "$badge${m.type}${m.id}" }) { i, m ->
             // con 2 cifras la tarjeta es más ancha para que el número no tape el póster
-            Box(Modifier.width(if (i >= 9) 250.dp else 196.dp).height(196.dp).clip(RoundedCornerShape(14.dp)).background(C.surface)
-                .border(1.dp, C.line, RoundedCornerShape(14.dp)).onFocusChanged { TrailerPreview.onFocus(m, it.isFocused) }.focusClick(RoundedCornerShape(14.dp)) { onOpen(m) }) {
-                Text("${i + 1}", color = C.number, fontSize = 118.sp, fontWeight = FontWeight.Black,
+            val src = remember { MutableInteractionSource() }
+            val focused by src.collectIsFocusedAsState()
+            val shape = RoundedCornerShape(14.dp)
+            val zoom by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.06f else 1f, androidx.compose.animation.core.tween(120), label = "num")
+            Box(Modifier.width(if (i >= 9) 250.dp else 196.dp).height(196.dp)
+                .graphicsLayer { scaleX = zoom; scaleY = zoom }
+                .clip(shape)
+                .background(if (focused) C.gold.copy(alpha = .22f) else C.surface)
+                .border(if (focused) 4.dp else 1.dp, if (focused) C.gold else C.line, shape)
+                .onFocusChanged { TrailerPreview.onFocus(m, it.isFocused) }
+                .clickable(interactionSource = src, indication = null) { onOpen(m) }) {
+                Text("${i + 1}", color = if (focused) C.gold else C.number, fontSize = 118.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.align(Alignment.BottomStart).offset(x = 4.dp, y = 30.dp))
                 Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).width(124.dp).height(182.dp).clip(RoundedCornerShape(10.dp)).background(C.card)) {
                     AsyncImage(m.poster, m.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
