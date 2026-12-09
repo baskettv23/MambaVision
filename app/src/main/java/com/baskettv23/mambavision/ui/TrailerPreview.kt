@@ -74,19 +74,35 @@ fun TrailerPreviewOverlay() {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun YouTube(key: String, modifier: Modifier) {
-    val html = """<html><body style="margin:0;background:#000"><iframe width="100%" height="100%" frameborder="0"
-        allow="autoplay; encrypted-media" src="https://www.youtube.com/embed/$key?autoplay=1&controls=0&rel=0&playsinline=1&modestbranding=1&iv_load_policy=3&origin=https://mambavision.app"></iframe></body></html>"""
+    // Se abre la página del reproductor de YouTube directamente (sin iframe), a pantalla completa
+    // de la ventanita y con "Referer": sin eso YouTube deja el reproductor en negro.
+    val url = "https://www.youtube.com/embed/$key?autoplay=1&mute=0&controls=0&rel=0&playsinline=1" +
+        "&modestbranding=1&iv_load_policy=3&fs=0&enablejsapi=1&origin=https://www.mambavision.app"
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
             WebView(ctx).apply {
                 isFocusable = false; isFocusableInTouchMode = false   // el control sigue en los pósters
+                setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
                 settings.javaScriptEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = false
                 settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                // algunos WebView de TV se identifican raro y YouTube no da video: usa el de Chrome en Android
+                settings.userAgentString = "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webChromeClient = WebChromeClient()
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun onPageFinished(view: WebView, u: String?) {
+                        // por si el navegador bloqueó el sonido: arrancar el video y quitar el silencio
+                        view.evaluateJavascript(
+                            "(function(){var v=document.querySelector('video');if(v){v.muted=false;v.play();}" +
+                                "setTimeout(function(){var b=document.querySelector('.ytp-large-play-button');if(b)b.click();var v2=document.querySelector('video');if(v2){v2.muted=false;v2.play();}},1500);})()", null)
+                    }
+                }
                 setBackgroundColor(android.graphics.Color.BLACK)
-                loadDataWithBaseURL("https://mambavision.app", html, "text/html", "utf-8", null)
+                loadUrl(url, mapOf("Referer" to "https://www.mambavision.app/"))
             }
         },
         onRelease = { it.stopLoading(); it.loadUrl("about:blank"); it.destroy() },
