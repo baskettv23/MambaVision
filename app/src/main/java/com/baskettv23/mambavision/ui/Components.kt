@@ -92,19 +92,24 @@ fun PosterRow(title: String, items: List<Media>, onOpen: (Media) -> Unit) {
 
 /** Fila Top 10 con números grandes, como la de Kronos. */
 @Composable
-fun Top10Row(title: String, items: List<Media>, onOpen: (Media) -> Unit) {
+fun Top10Row(title: String, items: List<Media>, onOpen: (Media) -> Unit) = NumberedRow(title, items.take(10), "TOP 10", onOpen)
+
+/** Fila con números grandes (Top 10, Marvel en orden…). */
+@Composable
+fun NumberedRow(title: String, items: List<Media>, badge: String, onOpen: (Media) -> Unit) {
     if (items.isEmpty()) return
     SectionTitle(title)
     LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        itemsIndexed(items.take(10), key = { _, m -> "top${m.type}${m.id}" }) { i, m ->
-            Box(Modifier.width(196.dp).height(196.dp).clip(RoundedCornerShape(14.dp)).background(C.surface)
+        itemsIndexed(items, key = { _, m -> "$badge${m.type}${m.id}" }) { i, m ->
+            // con 2 cifras la tarjeta es más ancha para que el número no tape el póster
+            Box(Modifier.width(if (i >= 9) 250.dp else 196.dp).height(196.dp).clip(RoundedCornerShape(14.dp)).background(C.surface)
                 .border(1.dp, C.line, RoundedCornerShape(14.dp)).focusClick(RoundedCornerShape(14.dp)) { onOpen(m) }) {
                 Text("${i + 1}", color = C.number, fontSize = 118.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.align(Alignment.BottomStart).offset(x = 4.dp, y = 30.dp))
                 Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).width(124.dp).height(182.dp).clip(RoundedCornerShape(10.dp)).background(C.card)) {
                     AsyncImage(m.poster, m.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     Row(Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("TOP 10", color = C.gold, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        Text(badge, color = C.gold, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xCC0B0F18)).padding(horizontal = 5.dp, vertical = 3.dp))
                         RatingChip(m)
                     }

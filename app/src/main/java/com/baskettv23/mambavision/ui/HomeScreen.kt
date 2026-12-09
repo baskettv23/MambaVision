@@ -89,6 +89,7 @@ fun HomeScreen(player: PlayController, open: (Media) -> Unit, goProfile: () -> U
             item { Hero(d.hero, player, open) }
             item { ContinueRow(Store.history.filter { !it.finished && it.position > 0 }.take(15), player::resume) }
             item { Top10Row("Top 10 películas de la semana", d.top, open) }
+            item { MarvelRow(open) }
             item { PosterRow("Mi lista", Store.myList.toList(), open) }
             item { PosterRow("Series aclamadas", d.acclaimed, open) }
             item { PosterRow("Estrenos en cines", d.nowPlaying, open) }
@@ -154,4 +155,12 @@ private fun CollectionRow(f: com.baskettv23.mambavision.data.ColFolder, open: (M
     val list = items
     if (list == null) { SectionTitle(f.title); Box(Modifier.height(60.dp)) { Loading() }; return }
     PosterRow(f.title, list, open)
+}
+
+/** Todas las películas de Marvel (MCU) numeradas en orden cronológico de la historia. */
+@Composable
+private fun MarvelRow(open: (Media) -> Unit) {
+    var list by remember { mutableStateOf(com.baskettv23.mambavision.data.Marvel.cached()) }
+    LaunchedEffect(Unit) { if (list == null) list = runCatching { com.baskettv23.mambavision.data.Marvel.load() }.getOrNull() }
+    list?.let { NumberedRow("Marvel en orden cronológico", it, "MCU", open) }
 }
