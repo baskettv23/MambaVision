@@ -1,8 +1,6 @@
 package com.baskettv23.mambavision.ui
 
 import android.annotation.SuppressLint
-import android.webkit.WebChromeClient
-import android.webkit.WebView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -71,40 +69,30 @@ fun TrailerPreviewOverlay() {
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
+/** Reproduce el tráiler con ExoPlayer (TextureView: se ve bien dentro de la ventanita redondeada). */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun YouTube(key: String, modifier: Modifier) {
-    // Se abre la página del reproductor de YouTube directamente (sin iframe), a pantalla completa
-    // de la ventanita y con "Referer": sin eso YouTube deja el reproductor en negro.
-    val url = "https://www.youtube.com/embed/$key?autoplay=1&mute=0&controls=0&rel=0&playsinline=1" +
-        "&modestbranding=1&iv_load_policy=3&fs=0&enablejsapi=1&origin=https://www.mambavision.app"
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            WebView(ctx).apply {
-                isFocusable = false; isFocusableInTouchMode = false   // el control sigue en los pósters
-                setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = false
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                // algunos WebView de TV se identifican raro y YouTube no da video: usa el de Chrome en Android
-                settings.userAgentString = "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                webChromeClient = WebChromeClient()
-                webViewClient = object : android.webkit.WebViewClient() {
-                    override fun onPageFinished(view: WebView, u: String?) {
-                        // por si el navegador bloqueó el sonido: arrancar el video y quitar el silencio
-                        view.evaluateJavascript(
-                            "(function(){var v=document.querySelector('video');if(v){v.muted=false;v.play();}" +
-                                "setTimeout(function(){var b=document.querySelector('.ytp-large-play-button');if(b)b.click();var v2=document.querySelector('video');if(v2){v2.muted=false;v2.play();}},1500);})()", null)
-                    }
-                }
-                setBackgroundColor(android.graphics.Color.BLACK)
-                loadUrl(url, mapOf("Referer" to "https://www.mambavision.app/"))
-            }
-        },
-        onRelease = { it.stopLoading(); it.loadUrl("about:blank"); it.destroy() },
-    )
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var failed by remember { mutableStateOf(false) }
+    val player = remember {
+        androidx.media3.exoplayer.ExoPlayer.Builder(ctx).build().apply { playWhenReady = true; volume = 1f }
+    }
+    DisposableEffect(Unit) { onDispose { player.release() } }
+    LaunchedEffect(key) {
+        val st = com.baskettv23.mambavision.data.YouTube.streams(key)
+        if (st == null) { failed = true; return@LaunchedEffect }
+        val http = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(com.baskettv23.mambavision.core.Http.client)
+            .setUserAgent(com.baskettv23.mambavision.data.YouTube.UA)
+        val f = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(http)
+        val v = f.createMediaSource(androidx.media3.common.MediaItem.fromUri(st.video))
+        val src = if (st.audio != null)
+            androidx.media3.exoplayer.source.MergingMediaSource(v, f.createMediaSource(androidx.media3.common.MediaItem.fromUri(st.audio)))
+        else v
+        player.setMediaSource(src); player.prepare()
+    }
+    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
+        AndroidView(factory = { c -> android.view.TextureView(c).also { player.setVideoTextureView(it) } }, modifier = Modifier.fillMaxSize())
+        if (failed) Text("Tráiler no disponible", color = C.muted, fontSize = 13.sp)
+    }
 }
