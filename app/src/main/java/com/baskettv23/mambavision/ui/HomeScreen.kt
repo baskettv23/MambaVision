@@ -12,6 +12,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -80,13 +82,14 @@ fun HomeScreen(player: PlayController, open: (Media) -> Unit, goProfile: () -> U
     }
 
     val d = data
+    val homeList = androidx.compose.foundation.lazy.rememberLazyListState()
     when {
         d == null && error != null -> Box(Modifier.fillMaxSize().padding(top = 30.dp)) {
             Message("No se pudo cargar", "Revisa tu internet o tu API key de TMDB.\n${error ?: ""}", "Reintentar") { reload++ }
         }
         d == null -> Box(Modifier.fillMaxSize().padding(top = 60.dp)) { Loading() }
-        else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-            item { Hero(d.hero, player, open) }
+        else -> LazyColumn(Modifier.fillMaxSize(), state = homeList, contentPadding = PaddingValues(bottom = 40.dp)) {
+            item { Hero(d.hero, player, open, homeList) }
             item { ContinueRow(Store.history.filter { !it.finished && it.position > 0 }.take(15), player::resume) }
             item { Top10Row("Top 10 películas de la semana", d.top, open) }
             item { MarvelRow(open) }
@@ -109,39 +112,54 @@ fun HomeScreen(player: PlayController, open: (Media) -> Unit, goProfile: () -> U
 }
 
 @Composable
-private fun Hero(items: List<Media>, player: PlayController, open: (Media) -> Unit) {
+private fun Hero(items: List<Media>, player: PlayController, open: (Media) -> Unit, list: androidx.compose.foundation.lazy.LazyListState) {
     if (items.isEmpty()) return
     var idx by remember { mutableIntStateOf(0) }
     val tv = isTv()
+    val scope = rememberCoroutineScope()
     val firstFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    // en TV no rota solo (si no, el foco del control se pierde)
-    LaunchedEffect(items) { if (!tv) while (true) { delay(9000); idx = (idx + 1) % items.size } }
+    // cambia solo cada 8 s (también en la TV: los botones no se rehacen, así el control no pierde el foco)
+    LaunchedEffect(items) { while (true) { delay(8000); idx = (idx + 1) % items.size } }
     LaunchedEffect(Unit) { if (tv) { delay(400); runCatching { firstFocus.requestFocus() } } }
-    // alto real de la pantalla en las unidades actuales (en TV la interfaz está achicada)
     val scale = androidx.compose.ui.platform.LocalDensity.current.density / androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.density
     val h = (LocalConfiguration.current.screenHeightDp / scale * (if (scale < 1f) 0.78f else 0.92f)).coerceIn(340f, 900f)
-    Crossfade(items[idx], animationSpec = tween(700), label = "hero") { m ->
-        Box(Modifier.fillMaxWidth().height(h.dp)) {
-            AsyncImage(m.backdrop, m.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF0080B12), Color(0x99080B12), Color(0x22080B12)))))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to C.bg)))
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 26.dp).fillMaxWidth(0.72f)) {
-                GoldBadge("DESTACADO EN MAMBA")
-                Spacer(Modifier.height(12.dp))
-                Text(m.title, color = C.text, fontSize = 40.sp, fontWeight = FontWeight.Black, maxLines = 2, lineHeight = 44.sp, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(6.dp))
-                Text(listOf("TMDB ${m.ratingText}", m.year, m.typeLabel).filter { it.isNotBlank() }.joinToString("  ·  "),
-                    color = C.gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text(m.overview, color = Color(0xFFD5DAE4), fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp)
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    MambaButton("Ver ahora", Icons.Filled.PlayArrow, primary = true, modifier = Modifier.focusRequester(firstFocus)) { if (m.isMovie) player.playMovie(m) else open(m) }
-                    if (tv && items.size > 1) MambaButton("Siguiente", Icons.Filled.SkipNext) { idx = (idx + 1) % items.size }
-                    MambaButton("Detalles", Icons.Filled.Info) { open(m) }
-                    val inList = Store.inList(m)
-                    MambaButton(if (inList) "En mi lista" else "Mi lista", if (inList) Icons.Filled.Check else Icons.Filled.Add) { Store.toggleList(m) }
+    val m = items[idx]
+    // al subir con el control a los botones, enseña el póster grande completo
+    val toTop = Modifier.onFocusChanged { if (it.hasFocus || it.isFocused) scope.launch { list.animateScrollToItem(0) } }
+    Box(Modifier.fillMaxWidth().height(h.dp)) {
+        Crossfade(m, animationSpec = tween(800), label = "hero") { cur ->
+            Box(Modifier.fillMaxSize()) {
+                AsyncImage(cur.backdrop, cur.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF0080B12), Color(0x99080B12), Color(0x22080B12)))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to C.bg)))
+            }
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 26.dp).fillMaxWidth(0.72f)) {
+            GoldBadge("DESTACADO EN MAMBA")
+            Spacer(Modifier.height(12.dp))
+            Crossfade(m, animationSpec = tween(600), label = "heroText") { cur ->
+                Column {
+                    Text(cur.title, color = C.text, fontSize = 40.sp, fontWeight = FontWeight.Black, maxLines = 2, lineHeight = 44.sp, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(6.dp))
+                    Text(listOf("TMDB ${cur.ratingText}", cur.year, cur.typeLabel).filter { it.isNotBlank() }.joinToString("  ·  "),
+                        color = C.gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(cur.overview, color = Color(0xFFD5DAE4), fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp)
                 }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(toTop, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                MambaButton("Ver ahora", Icons.Filled.PlayArrow, primary = true, modifier = Modifier.focusRequester(firstFocus)) { if (m.isMovie) player.playMovie(m) else open(m) }
+                if (items.size > 1) MambaButton("Siguiente", Icons.Filled.SkipNext) { idx = (idx + 1) % items.size }
+                MambaButton("Detalles", Icons.Filled.Info) { open(m) }
+                val inList = Store.inList(m)
+                MambaButton(if (inList) "En mi lista" else "Mi lista", if (inList) Icons.Filled.Check else Icons.Filled.Add) { Store.toggleList(m) }
+            }
+        }
+        // puntitos: cuál destacado se está viendo
+        Row(Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items.indices.forEach { i ->
+                Box(Modifier.size(if (i == idx) 22.dp else 8.dp, 8.dp).background(if (i == idx) C.gold else Color(0x66FFFFFF), androidx.compose.foundation.shape.RoundedCornerShape(4.dp)))
             }
         }
     }

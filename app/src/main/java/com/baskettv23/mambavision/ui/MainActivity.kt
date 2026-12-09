@@ -99,6 +99,7 @@ fun Root(onExit: () -> Unit) {
             }
             SideMenu(tab, menuOpen, { menuOpen = it }, { tab = it; menuOpen = false }, onExit)
         }
+        if (detail == null) TrailerPreviewOverlay()
         player.Dialogs()
         lastCrash?.let { c ->
             AlertDialog(onDismissRequest = { lastCrash = null }, containerColor = C.surface,

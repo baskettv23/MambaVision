@@ -185,6 +185,14 @@ fun SettingsScreen() {
                         Switch(Store.torrents, { Store.torrents = it; save() },
                             colors = SwitchDefaults.colors(checkedTrackColor = C.gold, checkedThumbColor = Color.Black))
                     }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Tráiler al pararte en un póster", color = C.text, fontSize = 15.sp)
+                            Text("Con el control: espera 1.5 s encima de una película y sale su tráiler", color = C.muted, fontSize = 12.sp)
+                        }
+                        Switch(Store.trailerPreview, { Store.trailerPreview = it; save() },
+                            colors = SwitchDefaults.colors(checkedTrackColor = C.gold, checkedThumbColor = Color.Black))
+                    }
                     Label("Idioma de títulos y sinopsis")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         langs.forEach { (k, n) -> Chip(n, Store.lang == k) { Store.lang = k; save(); clearHomeCache() } }

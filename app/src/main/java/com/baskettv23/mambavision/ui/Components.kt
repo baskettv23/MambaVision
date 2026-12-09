@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -70,7 +71,7 @@ fun RatingChip(m: Media, modifier: Modifier = Modifier) {
 @Composable
 fun Poster(m: Media, width: Int = 118, onClick: () -> Unit) {
     Column(Modifier.width(width.dp)) {
-        Box(Modifier.width(width.dp).aspectRatio(2f / 3f).focusClick(onClick = onClick).background(C.card)) {
+        Box(Modifier.width(width.dp).aspectRatio(2f / 3f).onFocusChanged { TrailerPreview.onFocus(m, it.isFocused) }.focusClick(onClick = onClick).background(C.card)) {
             AsyncImage(m.poster, m.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (m.poster == null) Text(m.title, color = C.muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).padding(8.dp))
             RatingChip(m, Modifier.align(Alignment.TopEnd).padding(5.dp))
@@ -103,7 +104,7 @@ fun NumberedRow(title: String, items: List<Media>, badge: String, onOpen: (Media
         itemsIndexed(items, key = { _, m -> "$badge${m.type}${m.id}" }) { i, m ->
             // con 2 cifras la tarjeta es más ancha para que el número no tape el póster
             Box(Modifier.width(if (i >= 9) 250.dp else 196.dp).height(196.dp).clip(RoundedCornerShape(14.dp)).background(C.surface)
-                .border(1.dp, C.line, RoundedCornerShape(14.dp)).focusClick(RoundedCornerShape(14.dp)) { onOpen(m) }) {
+                .border(1.dp, C.line, RoundedCornerShape(14.dp)).onFocusChanged { TrailerPreview.onFocus(m, it.isFocused) }.focusClick(RoundedCornerShape(14.dp)) { onOpen(m) }) {
                 Text("${i + 1}", color = C.number, fontSize = 118.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.align(Alignment.BottomStart).offset(x = 4.dp, y = 30.dp))
                 Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).width(124.dp).height(182.dp).clip(RoundedCornerShape(10.dp)).background(C.card)) {
